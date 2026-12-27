@@ -17,12 +17,15 @@ function stripLinks(text: string): string {
     .replace(new RegExp(LINK, "g"), "$1");
 }
 
+/** DeepSeek 官方接口的文档里只有 max_tokens，没有 max_completion_tokens */
+const isDeepSeek = (baseURL = "") => /^https?:\/\/([^/]+\.)?deepseek\.com(?=[:/]|$)/i.test(baseURL);
+
 /** OpenAI 以及任何 OpenAI 兼容接口（DeepSeek、通义千问、OpenRouter、Ollama 等，改 OPENAI_BASE_URL 即可） */
 export class OpenAIProvider implements AIProvider {
   readonly name = "openai";
   private client: OpenAI;
 
-  constructor(apiKey: string, private model: string, baseURL?: string) {
+  constructor(apiKey: string, private model: string, private baseURL?: string) {
     if (!apiKey) throw new Error("缺少 OPENAI_API_KEY");
     this.client = new OpenAI({ apiKey, baseURL });
   }
@@ -32,7 +35,7 @@ export class OpenAIProvider implements AIProvider {
     const { system, history, maxTokens } = input;
     const res = await this.client.chat.completions.create({
       model: this.model,
-      max_completion_tokens: maxTokens,
+      ...(isDeepSeek(this.baseURL) ? { max_tokens: maxTokens } : { max_completion_tokens: maxTokens }),
       reasoning_effort: config.thinkingLevel,
       messages: [
         { role: "system", content: system },

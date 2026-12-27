@@ -100,6 +100,22 @@ test("回复因上限为空时写日志说明原因", async (t) => {
   assert.match(String(warn.mock.calls[0].arguments[0]), /为空.*MAX_REPLY_TOKENS/);
 });
 
+test("只有 DeepSeek 官方接口用 max_tokens", async (t) => {
+  const bodies: any[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return Response.json({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: "嗯" } }] });
+  });
+  for (const url of ["https://api.deepseek.com", "https://api.deepseek.com/v1", "https://openrouter.ai/api/v1", undefined])
+    await new OpenAIProvider("test", "m", url).generate(input);
+  assert.deepEqual(bodies.map((b) => [b.max_tokens, b.max_completion_tokens]), [
+    [500, undefined],
+    [500, undefined],
+    [undefined, 500],
+    [undefined, 500],
+  ]);
+});
+
 test("THINKING_LEVEL 填错时启动报错", () => {
   config.thinkingLevel = "max" as any;
   assert.throws(() => createBot("1:test"), /THINKING_LEVEL/);
