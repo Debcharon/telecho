@@ -1,6 +1,6 @@
-# Telegram AI 自动回复（Telegram Business 聊天机器人）
+# Telecho
 
-把这个机器人连接到你自己的 Telegram 账号后，别人私聊你时，它会用 AI 以你的口吻自动回复。
+你不在时，用 AI 替你回复 Telegram 私聊：把机器人连接到你自己的账号（Telegram Business）后，别人私聊你，它会以你的口吻自动回复。
 
 - AI 可切换：**Gemini（默认）**、OpenAI 及所有 OpenAI 兼容接口（DeepSeek、通义千问、OpenRouter、Ollama…）、Claude。改 `AI_PROVIDER` 即可。
 - 可选联网搜索（`WEB_SEARCH=on`），需要最新信息时自动查，并附上来源。
@@ -55,7 +55,7 @@ GRANT ALL ON tgbot.* TO 'tgbot'@'%';
 
 ### 方式一：Docker
 
-镜像已发布（amd64 / arm64）：`microcharon/tg-ai-autoreply`（Docker Hub）和 `ghcr.io/debcharon/tg-ai-autoreply`。
+镜像已发布（amd64 / arm64）：`microcharon/telecho`（Docker Hub）和 `ghcr.io/debcharon/telecho`。
 `latest` 跟随 main 分支；想固定版本就用发布日期标签，如 `2026.12.27`。只需要 `docker-compose.yml` 和 `.env` 两个文件：
 
 ```bash
@@ -70,18 +70,18 @@ SQLite 数据保存在宿主机的 `./data` 目录。数据库装在宿主机上
 ### 方式二：systemd（不用 Docker）
 
 ```bash
-sudo mkdir -p /opt/tg-ai-autoreply && sudo chown $USER /opt/tg-ai-autoreply
+sudo mkdir -p /opt/telecho && sudo chown $USER /opt/telecho
 # 把代码放进去，然后：
-cd /opt/tg-ai-autoreply
+cd /opt/telecho
 npm ci --omit=dev
 cp .env.example .env      # 填好
 npm start                 # 先前台跑一下确认没问题，Ctrl+C 退出
-# 修改 deploy/tg-ai-autoreply.service 里的 User，然后：
-sudo cp deploy/tg-ai-autoreply.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now tg-ai-autoreply
-journalctl -u tg-ai-autoreply -f
+# 修改 deploy/telecho.service 里的 User，然后：
+sudo cp deploy/telecho.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now telecho
+journalctl -u telecho -f
 ```
-运行用户要对 `/opt/tg-ai-autoreply/data` 有写权限。
+运行用户要对 `/opt/telecho/data` 有写权限。
 
 > 同一个 BOT_TOKEN 同时只能有一个地方在运行（长轮询和 webhook 也不能同时用），否则会报 409 冲突。
 

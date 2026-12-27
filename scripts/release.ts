@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const REPO_URL = `https://github.com/${process.env.GITHUB_REPOSITORY ?? "Debcharon/tg-ai-autoreply"}`;
+const REPO_URL = `https://github.com/${process.env.GITHUB_REPOSITORY ?? "Debcharon/telecho"}`;
 
 export interface Commit {
   hash: string;
