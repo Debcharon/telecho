@@ -45,6 +45,7 @@ Object.assign(process.env, {
 const { createBot } = await import("../src/bot.js");
 const { config } = await import("../src/config.js");
 const { store } = await import("../src/store/index.js");
+const { appVersion } = await import("../src/version.js");
 
 let sent: { chat: number; text: string }[] = [];
 const bot = createBot();
@@ -151,6 +152,21 @@ test("存储里没有连接记录时 /off 和 /on 依然有效", async () => {
   await bot.handleUpdate(command(OWNER, "/on"));
   await bot.handleUpdate(message(chat, chat, "在吗"));
   assert.equal(aiCalls, 1);
+});
+
+test("/status 显示模型和版本，只对主人可见", async () => {
+  await bot.handleUpdate(command(STRANGER, "/status"));
+  assert.equal(sent.length, 0);
+  await bot.handleUpdate(command(OWNER, "/status"));
+  assert.ok(sent[0].text.includes(`AI：openai（${config.openai.model}）`));
+  assert.match(sent[0].text, /版本：\d+\.\d+\.\d+/);
+});
+
+test("latest 镜像的版本带上短提交号", () => {
+  const version = appVersion("dev");
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert.equal(appVersion(version), version);
+  assert.equal(appVersion("main-62b3287aaaabbbbccccddddeeeeffff000011112"), `${version}（main-62b3287）`);
 });
 
 test("陌生人不能用 /off 关闭机器人", async () => {

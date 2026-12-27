@@ -2,8 +2,9 @@ import { sequentialize } from "@grammyjs/runner";
 import { Bot, type Context } from "grammy";
 import type { BusinessConnection, Message, MessageEntity } from "grammy/types";
 import { config, THINKING_LEVELS } from "./config.js";
-import { describeError, generateReply, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
+import { describeError, generateReply, modelLabel, searchEnabled, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
 import { store } from "./store/index.js";
+import { appVersion } from "./version.js";
 
 const HOUR = 60 * 60;
 const DAY = 24 * HOUR;
@@ -275,9 +276,12 @@ export function createBot(token = config.botToken) {
     if (!isOwner(ctx.from?.id)) return;
     const off = await store.get(keys.globalOff(ctx.from!.id));
     await ctx.reply(
-      `自动回复：${off ? "已暂停" : "开启中"}\nAI：${config.provider}\n` +
+      `自动回复：${off ? "已暂停" : "开启中"}\nAI：${modelLabel()}\n` +
+        `思考强度：${config.thinkingLevel ?? "默认"}\n` +
+        `联网搜索：${searchEnabled() ? "开启" : "关闭"}\n` +
         `排除名单：${config.excludeChats.join(", ") || "无"}\n` +
-        `手动回复后暂停：${config.ownerTakeoverMinutes} 分钟`,
+        `手动回复后暂停：${config.ownerTakeoverMinutes} 分钟\n` +
+        `版本：${appVersion()}`,
     );
   });
 
