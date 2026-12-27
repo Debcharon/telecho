@@ -88,7 +88,29 @@ jobs:
       - name: Lowercase GHCR owner
         run: echo "GHCR_OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
 
-      - name: Build and push latest (amd64 + arm64)
+      - name: Build (amd64 + arm64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          outputs: type=cacheonly
+          build-args: VERSION=main-${{ github.sha }}
+
+      # Checked right before pushing: if main has moved on while building, the
+      # newer commit's build or the Release workflow publishes latest instead.
+      - name: Check that this is still the newest commit on main
+        id: head
+        run: |
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          test -n "$head"
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "newest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main is now at $head, leaving latest to its build"
+          fi
+
+      - name: Push latest from the build cache
+        if: steps.head.outputs.newest == 'true'
         uses: docker/build-push-action@v7
         with:
           context: .

@@ -9,6 +9,7 @@ name: Release
 #
 # Commits and tags pushed with GITHUB_TOKEN do not trigger other workflows, so
 # `latest` is published here too; otherwise it would keep the previous version.
+# Both workflows update `latest` only while they are on the newest main commit.
 
 on:
   workflow_dispatch:
@@ -94,9 +95,22 @@ jobs:
           build-args: VERSION=${{ needs.release.outputs.version }}
           tags: |
             ${{ env.DOCKERHUB_IMAGE }}:${{ needs.release.outputs.version }}
-            ${{ env.DOCKERHUB_IMAGE }}:latest
             ghcr.io/${{ env.GHCR_OWNER }}/tg-ai-autoreply:${{ needs.release.outputs.version }}
-            ghcr.io/${{ env.GHCR_OWNER }}/tg-ai-autoreply:latest
+      - name: Point latest at this release
+        # Skipped if main has moved on, since the newer commit's build publishes latest
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          test -n "$head"
+          if [ "$head" != "$(git rev-parse HEAD)" ]; then
+            echo "::notice::main is now at $head, leaving latest to its build"
+            exit 0
+          fi
+          for image in "$DOCKERHUB_IMAGE" "ghcr.io/$GHCR_OWNER/tg-ai-autoreply"; do
+            docker buildx imagetools create -t "$image:latest" "$image:$VERSION"
+          done
 
   upload-assets:
     needs: [release, publish-image]
