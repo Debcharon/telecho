@@ -7,9 +7,9 @@
 - 带最近聊天记录作为上下文，可自定义语气（`PERSONA_PROMPT`）。
 - 排除名单 / 白名单；你亲自回复后该聊天自动暂停一段时间，避免抢话。
 - 只为 `OWNER_ID` 指定的账号工作，别人连接你的机器人不会生效。
-- 和机器人私聊发 `/off`、`/on` 一键开关，`/status` 查看状态、当前模型和版本。
+- 和机器人私聊发命令就能开关、定时暂停、查看状态，见[命令](#命令)。
 - 每个聊天限制每小时回复次数；AI 出错时私聊提醒你。
-- 机器人发给你的文字支持简体中文、繁体中文、英语和俄语，跟随你的 Telegram 语言，其他语言显示英文。
+- 机器人发给你的文字支持简体中文、繁体中文、英语和俄语，默认跟随你的 Telegram 语言（其他语言显示英文），也可以用 `/lang` 固定。
 - 存储可切换：**SQLite（默认）**、MySQL/MariaDB、PostgreSQL、Upstash Redis。
 - 部署方式：自己的服务器（Docker 或 systemd，长轮询，不需要域名和 HTTPS），或者 Vercel webhook。
 
@@ -33,6 +33,22 @@ npm run dev
 然后在 Telegram 手机端：**设置 → Telegram Business → 聊天机器人（Chatbots）**，输入你的机器人用户名，
 选择要管理的聊天，并打开「回复消息」权限。连接成功后机器人会私聊你一条确认消息。
 用另一个账号给你发私聊试试。
+
+## 命令
+
+在和机器人的私聊里发送，只有 `OWNER_ID` 指定的账号有效。命令菜单也只有你能看到，第一次发命令后出现。
+
+| 命令 | 作用 |
+|---|---|
+| `/status` | 查看是否暂停、连接和权限、当前模型、版本等 |
+| `/off` | 暂停全部自动回复，直到发 `/on` |
+| `/off 2h` | 暂停一段时间后自动恢复。单位是 `d`（天）、`h`（小时）、`m`（分钟），可以组合成 `1d12h`，最长 `365d` |
+| `/on` | 恢复自动回复 |
+| `/lang` | 选择机器人和你说话用的语言，不影响给别人的回复 |
+| `/help` | 查看命令说明 |
+| `/start` | 查看怎么把机器人连接到你的账号 |
+
+恢复时间按 `TZ_DISPLAY` 设定的时区显示（默认 `Asia/Shanghai`）。
 
 ## 部署到自己的服务器（推荐）
 
@@ -97,6 +113,8 @@ journalctl -u telecho -f
    ```
 5. 想回到本地调试时直接 `npm run dev`，它会自动删除 webhook。
 
+> 从 `2026.12.27` 或更早的版本升级时，要重新执行一次第 4 步，否则 `/lang` 的按钮点了没有反应。
+
 > AWS Lambda 也可以：`webhookCallback(bot, "aws-lambda-async")` 换个适配器即可，逻辑都在 `src/bot.ts`。
 
 ## 发布（维护者）
@@ -160,7 +178,9 @@ journalctl -u telecho -f
 
 ```
 api/webhook.ts       Vercel 入口
-src/bot.ts           核心逻辑：连接、收消息、过滤、调用 AI、回复、开关命令
+src/bot.ts           核心逻辑：连接、收消息、过滤、调用 AI、回复
+src/commands.ts      命令和命令菜单
+src/state.ts         存储的 key，主人、连接和语言的读写
 src/ai/              Gemini / OpenAI 兼容 / Claude 三个实现
 src/store/           SQLite / MySQL / PostgreSQL / Upstash / 内存
 src/config.ts        环境变量
