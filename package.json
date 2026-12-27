@@ -1,5 +1,5 @@
 {
-  "name": "tg-ai-autoreply",
+  "name": "telecho",
   "version": "2026.12.27",
   "description": "Telegram Business 聊天自动化：用 AI 代替你自动回复私聊",
   "scripts": {

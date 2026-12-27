@@ -21,7 +21,7 @@ concurrency:
   group: release
 
 env:
-  DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE || 'microcharon/tg-ai-autoreply' }}
+  DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE || 'microcharon/telecho' }}
 
 jobs:
   release:
@@ -95,7 +95,7 @@ jobs:
           build-args: VERSION=${{ needs.release.outputs.version }}
           tags: |
             ${{ env.DOCKERHUB_IMAGE }}:${{ needs.release.outputs.version }}
-            ghcr.io/${{ env.GHCR_OWNER }}/tg-ai-autoreply:${{ needs.release.outputs.version }}
+            ghcr.io/${{ env.GHCR_OWNER }}/telecho:${{ needs.release.outputs.version }}
       - name: Point latest at this release
         # Skipped if main has moved on, since the newer commit's build publishes latest
         env:
@@ -108,7 +108,7 @@ jobs:
             echo "::notice::main is now at $head, leaving latest to its build"
             exit 0
           fi
-          for image in "$DOCKERHUB_IMAGE" "ghcr.io/$GHCR_OWNER/tg-ai-autoreply"; do
+          for image in "$DOCKERHUB_IMAGE" "ghcr.io/$GHCR_OWNER/telecho"; do
             docker buildx imagetools create -t "$image:latest" "$image:$VERSION"
           done
 
@@ -126,7 +126,7 @@ jobs:
           TAG: ${{ needs.release.outputs.tag_name }}
         run: |
           set -euo pipefail
-          name="tg-ai-autoreply_${TAG}"
+          name="telecho_${TAG}"
           mkdir -p dist "$name"
           cp -r src api scripts deploy package.json package-lock.json tsconfig.json vercel.json \
             Dockerfile docker-compose.yml .dockerignore .env.example README.md CHANGELOG.md "$name/"

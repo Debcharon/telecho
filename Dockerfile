@@ -11,7 +11,7 @@ RUN npm run build
 # 它只带英文的区域数据，代码里格式化日期等请用 en-US
 FROM alpine:3.25
 ARG VERSION=dev
-LABEL org.opencontainers.image.source="https://github.com/Debcharon/tg-ai-autoreply" \
+LABEL org.opencontainers.image.source="https://github.com/Debcharon/telecho" \
       org.opencontainers.image.description="Telegram Business AI 自动回复机器人" \
       org.opencontainers.image.version="${VERSION}"
 RUN apk add --no-cache nodejs

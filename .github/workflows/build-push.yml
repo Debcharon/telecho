@@ -17,7 +17,7 @@ concurrency:
 
 env:
   # Docker Hub 镜像名，可在仓库 Settings → Variables 里用 DOCKERHUB_IMAGE 覆盖
-  DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE || 'microcharon/tg-ai-autoreply' }}
+  DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE || 'microcharon/telecho' }}
 
 jobs:
   build:
@@ -45,26 +45,26 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Build AMD64 image
-        run: docker buildx build --platform linux/amd64 --load -t tg-ai-autoreply:ci .
+        run: docker buildx build --platform linux/amd64 --load -t telecho:ci .
 
       - name: Smoke test image
         # 不给 BOT_TOKEN 时应在打开数据库之后报错退出，说明打包后的代码、依赖和内置 SQLite 都能用
         run: |
           for store in memory sqlite; do
-            out=$(docker run --rm -e STORE=$store tg-ai-autoreply:ci 2>&1 || true)
+            out=$(docker run --rm -e STORE=$store telecho:ci 2>&1 || true)
             echo "$out"
             echo "$out" | grep -q "缺少 BOT_TOKEN"
           done
           # 断网时应该卡在域名解析，而不是更早就出错：打包若改了类名，grammY 会一条请求都发不出去
-          out=$(docker run --rm --network none -e STORE=memory -e BOT_TOKEN=1:test tg-ai-autoreply:ci 2>&1 || true)
+          out=$(docker run --rm --network none -e STORE=memory -e BOT_TOKEN=1:test telecho:ci 2>&1 || true)
           echo "$out"
           echo "$out" | grep -q "getaddrinfo"
           # Alpine 的 Node 用精简过的 ICU 数据，确认时区还能正确换算
-          now=$(docker run --rm tg-ai-autoreply:ci node -p \
+          now=$(docker run --rm telecho:ci node -p \
             'new Date(0).toLocaleString("en-US", { timeZone: "Asia/Shanghai", dateStyle: "full", timeStyle: "short" })')
           echo "$now"
           echo "$now" | grep -q "January 1, 1970 at 8:00"
-          docker save tg-ai-autoreply:ci | gzip | wc -c | awk '{ printf "镜像压缩后约 %.1f MB\n", $1 / 1e6 }'
+          docker save telecho:ci | gzip | wc -c | awk '{ printf "镜像压缩后约 %.1f MB\n", $1 / 1e6 }'
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -131,4 +131,4 @@ jobs:
           build-args: VERSION=main-${{ github.sha }}
           tags: |
             ${{ env.DOCKERHUB_IMAGE }}:latest
-            ghcr.io/${{ env.GHCR_OWNER }}/tg-ai-autoreply:latest
+            ghcr.io/${{ env.GHCR_OWNER }}/telecho:latest
