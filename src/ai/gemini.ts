@@ -31,11 +31,11 @@ export class GeminiProvider implements AIProvider {
     const grounding = res.candidates?.[0]?.groundingMetadata;
     // 网页链接是 Google 的跳转地址，域名在 title 里
     const pages = (grounding?.groundingChunks ?? []).flatMap(({ web }) =>
-      web?.uri ? [{ title: web.title || "网页", url: web.uri }] : [],
+      web?.uri ? [{ title: web.title || "Web", url: web.uri }] : [],
     );
     // Google 要求展示搜索结果时一并给出搜索建议
     const suggestions = (grounding?.webSearchQueries ?? []).map((q) => ({
-      title: `Google：${q}`,
+      title: `Google: ${q}`,
       url: `https://www.google.com/search?q=${encodeURIComponent(q)}`,
     }));
     return {

@@ -76,16 +76,16 @@ async function writeHistory(key: string, turn: StoredTurn, beforeId = Infinity) 
   return list.slice(-config.historyLimit);
 }
 
-/** 把一条消息转成给 AI 看的文字；非文字消息用占位描述 */
+/** 把一条消息转成给 AI 看的文字；非文字消息用英文占位描述，避免带偏回复的语言 */
 function messageText(m: Message): string | undefined {
   if (m.text) return m.text;
-  const cap = m.caption ? `：${m.caption}` : "";
-  if (m.photo) return `[图片${cap}]`;
-  if (m.sticker) return `[贴纸 ${m.sticker.emoji ?? ""}]`;
-  if (m.voice) return "[语音消息]";
-  if (m.video || m.video_note) return `[视频${cap}]`;
-  if (m.document) return `[文件 ${m.document.file_name ?? ""}${cap}]`;
-  if (m.location) return "[位置]";
+  const cap = m.caption ? `: ${m.caption}` : "";
+  if (m.photo) return `[Photo${cap}]`;
+  if (m.sticker) return m.sticker.emoji ? `[Sticker ${m.sticker.emoji}]` : "[Sticker]";
+  if (m.voice) return "[Voice message]";
+  if (m.video || m.video_note) return `[Video${cap}]`;
+  if (m.document) return `[File${m.document.file_name ? ` ${m.document.file_name}` : ""}${cap}]`;
+  if (m.location) return "[Location]";
   return undefined;
 }
 
@@ -292,6 +292,9 @@ export function createBot(token = config.botToken) {
 }
 
 const MAX_MESSAGE_LENGTH = 4096; // Telegram 单条消息的上限
+// 来源是发给对方的，不知道对方用什么语言，所以只用符号
+const SOURCES_PREFIX = "🔗 ";
+const SOURCES_SEPARATOR = " · ";
 
 interface OutgoingMessage {
   text: string;
@@ -317,15 +320,15 @@ export function toMessages(text: string, sources: Source[]): OutgoingMessage[] {
 
   // 限制数量和标题长度，保证来源本身不会超过一条消息
   const shown = sources.slice(0, 50).map(({ title, url }) => ({ title: [...title].slice(0, 30).join(""), url }));
-  const block = "来源：" + shown.map((s) => s.title).join("、");
+  const block = SOURCES_PREFIX + shown.map((s) => s.title).join(SOURCES_SEPARATOR);
   let last = messages.at(-1);
   if (last && last.text.length + 2 + block.length <= MAX_MESSAGE_LENGTH) last.text += "\n\n";
   else messages.push((last = { text: "", entities: [] }));
-  let offset = last.text.length + "来源：".length;
+  let offset = last.text.length + SOURCES_PREFIX.length;
   last.text += block;
   for (const { title, url } of shown) {
     last.entities.push({ type: "text_link", offset, length: title.length, url });
-    offset += title.length + 1;
+    offset += title.length + SOURCES_SEPARATOR.length;
   }
   return messages;
 }
@@ -334,5 +337,5 @@ function contextLine(msg: Message): string {
   const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ");
   // 用 en-US：Docker 镜像里的 Node 只带英文区域数据
   const now = new Date().toLocaleString("en-US", { timeZone: config.timeZone, dateStyle: "full", timeStyle: "short" });
-  return `\n\n当前对方：${name || "未知"}${msg.from?.username ? ` (@${msg.from.username})` : ""}\n当前时间：${now}`;
+  return `\n\nChatting with: ${name || "unknown"}${msg.from?.username ? ` (@${msg.from.username})` : ""}\nCurrent time: ${now}`;
 }
