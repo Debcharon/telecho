@@ -1,7 +1,7 @@
 // 语言识别，以及四种语言的文字有没有漏填变量
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { detectLang, LANGS, messagesFor, type Messages, type StatusInfo } from "../src/i18n/index.js";
+import { COMMANDS, detectLang, LANGS, messagesFor, type Messages, type StatusInfo } from "../src/i18n/index.js";
 
 test("按 Telegram 的 language_code 选语言", () => {
   const cases: Record<string, string> = {
@@ -29,6 +29,7 @@ test("没有记录或不认识的语言用英文", () => {
 
 const info: StatusInfo = {
   off: false,
+  connection: "ok",
   model: "MODEL",
   thinking: "low",
   search: true,
@@ -43,6 +44,14 @@ const required = (m: Messages): [string, string[]][] => [
   [m.disconnected, []],
   [m.noReplyRight, ["Telegram", "→"]],
   [m.off, ["/on"]],
+  [m.offUntil("TIME"), ["TIME", "/on"]],
+  [m.offInvalid, ["/off 30m", "/off 2h", "/off 1d", "365d", "/on"]],
+  [m.start("@BOT"), ["@BOT", "Telegram Premium", "1.", "2.", "3.", "/help"]],
+  [m.help("LIST"), ["LIST", "/off 30m", "/off 2h", "/off 1d"]],
+  [m.status({ ...info, off: "TIME" }), ["TIME"]],
+  [m.status({ ...info, connection: "unknown" }), ["/start"]],
+  [m.status({ ...info, connection: "disconnected" }), ["/start"]],
+  ...COMMANDS.map((name): [string, string[]] => [m.commands[name], name === "off" ? ["/off 2h"] : []]),
   [m.on, []],
   [m.yourId(123), ["123", "OWNER_ID"]],
   [m.status(info), ["MODEL", "low", "a, b", "37", "VERSION"]],
@@ -67,7 +76,10 @@ for (const lang of LANGS) {
     }
     assert.notEqual(m.status(info), m.status({ ...info, off: true }));
     assert.notEqual(m.status(info), m.status({ ...info, search: false }));
-    assert.equal(m.status(info).split("\n").length, 7);
+    assert.equal(m.status(info).split("\n").length, 8);
+    const states = (["ok", "noReplyRight", "disconnected", "unknown"] as const).map((connection) => m.status({ ...info, connection }));
+    assert.equal(new Set(states).size, 4);
+    assert.ok(COMMANDS.every((name) => m.commands[name].length <= 256)); // Telegram 的上限
     assert.ok(!/undefined|null/.test(m.status({ ...info, thinking: undefined, excluded: [] })));
     if (lang !== "en") assert.ok(required(m).every(([text], i) => text !== required(messagesFor("en"))[i][0]));
     if (lang === "en" || lang === "ru") assert.doesNotMatch(required(m).flat().join(), /[\p{Script=Han}：（）「」]/u);

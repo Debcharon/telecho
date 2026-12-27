@@ -3,11 +3,11 @@ import { Bot, type Context } from "grammy";
 import { hideToken } from "./redact.js";
 import type { Message, MessageEntity } from "grammy/types";
 import { config, THINKING_LEVELS } from "./config.js";
-import { describeError, generateReply, modelLabel, searchEnabled, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
-import { detectLang, messagesFor, type Messages } from "./i18n/index.js";
+import { describeError, generateReply, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
+import { registerCommands } from "./commands.js";
+import { messagesFor, type Messages } from "./i18n/index.js";
 import { DAY, getConn, HOUR, isOwner, keys, ownerLang, ownerMessages, rememberLang, saveConn, type ConnInfo } from "./state.js";
 import { store } from "./store/index.js";
-import { appVersion } from "./version.js";
 
 // 同一聊天的历史是「读出 → 追加 → 写回」，并发时要排队，否则会互相覆盖
 const historyLocks = new Map<string, Promise<unknown>>();
@@ -209,39 +209,7 @@ export function createBot(token = config.botToken) {
   });
 
   // 3) 你直接和机器人私聊：开关命令
-  bot.command("off", async (ctx) => {
-    if (!isOwner(ctx.from?.id)) return;
-    await store.set(keys.globalOff(ctx.from!.id), true);
-    await rememberLang(ctx.from!);
-    await ctx.reply((await ownerMessages(ctx.from!.id)).off);
-  });
-  bot.command("on", async (ctx) => {
-    if (!isOwner(ctx.from?.id)) return;
-    await store.del(keys.globalOff(ctx.from!.id));
-    await rememberLang(ctx.from!);
-    await ctx.reply((await ownerMessages(ctx.from!.id)).on);
-  });
-  bot.command(["status", "start"], async (ctx) => {
-    // 还没配置主人时，告诉对方自己的 ID，方便填写 OWNER_ID
-    if (!config.ownerIds.length) {
-      await ctx.reply(messagesFor(detectLang(ctx.from?.language_code)).yourId(ctx.from?.id));
-      return;
-    }
-    if (!isOwner(ctx.from?.id)) return;
-    await rememberLang(ctx.from!);
-    const t = await ownerMessages(ctx.from!.id);
-    await ctx.reply(
-      t.status({
-        off: Boolean(await store.get(keys.globalOff(ctx.from!.id))),
-        model: modelLabel(),
-        thinking: config.thinkingLevel,
-        search: searchEnabled(),
-        excluded: config.excludeChats,
-        takeoverMinutes: config.ownerTakeoverMinutes,
-        version: appVersion(),
-      }),
-    );
-  });
+  registerCommands(bot);
 
   bot.catch((err) => console.error("[bot] failed to handle an update", err.error));
   return bot;

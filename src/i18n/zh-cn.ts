@@ -1,16 +1,38 @@
 import type { Messages } from "./types.js";
 
 export const zhCN: Messages = {
+  commands: {
+    status: "查看当前状态",
+    off: "暂停全部自动回复，如 /off 2h",
+    on: "恢复自动回复",
+    help: "查看命令说明",
+    start: "怎么把我连接到你的账号",
+  },
+  start: (botName) =>
+    `你好！你不在的时候，我会用 AI 替你回复私聊。\n\n连接步骤（需要 Telegram Premium）：\n1. 在手机上打开 设置 → Telegram Business → 聊天机器人。\n2. 输入 ${botName}，选择要让我管理的聊天，并打开「回复消息」权限。\n3. 连接成功后，我会在这里告诉你。\n\n发 /help 查看全部命令。`,
+  help: (commands) =>
+    `${commands}\n\n/off 后面可以加时长，到时间会自动恢复：/off 30m（30 分钟）、/off 2h（2 小时）、/off 1d（1 天）。你在某个聊天里亲自回复后，我只会在那个聊天暂停。`,
   connected: (provider) =>
     `已连接 ✅ 现在会用 ${provider} 自动回复你的私聊。\n\n在这里发 /off 暂停全部自动回复，/on 恢复，/status 查看状态。`,
   disconnected: "已断开连接，自动回复停止。",
   noReplyRight: "已连接，但没有给机器人「回复消息」的权限，请在 设置 → Telegram Business → 聊天机器人 里打开。",
   off: "已暂停全部自动回复。发 /on 恢复。",
+  offUntil: (time) => `已暂停全部自动回复，${time} 自动恢复。想提前恢复就发 /on。`,
+  offInvalid:
+    "没看懂这个时长，所以什么都没改。可以这样写：/off 30m、/off 2h、/off 1d（最长 365d）。只发 /off 会一直暂停，直到你发 /on。",
   on: "自动回复已开启。",
   yourId: (id) => `你的 Telegram ID：${id}\n如果你是机器人的主人，请把它填到 OWNER_ID 并重启。`,
   status: (s) =>
     [
-      `自动回复：${s.off ? "已暂停" : "开启中"}`,
+      `自动回复：${typeof s.off === "string" ? `已暂停，${s.off} 恢复` : s.off ? "已暂停" : "开启中"}`,
+      `连接：${
+        {
+          ok: "已连接",
+          noReplyRight: "已连接，但没有「回复消息」的权限",
+          disconnected: "未连接，发 /start 查看步骤",
+          unknown: "还没有发现连接，发 /start 查看步骤",
+        }[s.connection]
+      }`,
       `AI：${s.model}`,
       `思考强度：${s.thinking ?? "默认"}`,
       `联网搜索：${s.search ? "开启" : "关闭"}`,
