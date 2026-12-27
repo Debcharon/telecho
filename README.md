@@ -55,7 +55,7 @@ GRANT ALL ON tgbot.* TO 'tgbot'@'%';
 ### 方式一：Docker
 
 镜像已发布（amd64 / arm64）：`microcharon/tg-ai-autoreply`（Docker Hub）和 `ghcr.io/debcharon/tg-ai-autoreply`。
-`latest` 跟随 main 分支，版本号标签跟随 Release。只需要 `docker-compose.yml` 和 `.env` 两个文件：
+`latest` 跟随 main 分支；想固定版本就用发布日期标签，如 `2026.12.27`。只需要 `docker-compose.yml` 和 `.env` 两个文件：
 
 ```bash
 cp .env.example .env      # 填 BOT_TOKEN、OWNER_ID、GEMINI_API_KEY，选 STORE
@@ -99,12 +99,11 @@ journalctl -u tg-ai-autoreply -f
 
 ## 发布（维护者）
 
-版本号用语义化版本 `vX.Y.Z`，由 [release-please](https://github.com/googleapis/release-please) 根据提交信息自动决定，不用手动改：
+版本号就是发布日期（北京时间），如 `2026.12.27`；同一天再发一版是 `2026.12.27-2`。月和日不补零，1 月 5 日是 `2026.1.5`。
 
 - 推送到 `main`：GitHub Actions 检查类型、构建镜像，并把 `latest` 推到 Docker Hub 和 GHCR。
-- 同时 release-please 会维护一个「Release PR」：`fix:` 升补丁号，`feat:` 升次版本号，`feat!:` 或 `BREAKING CHANGE` 升主版本号（1.0 之前只升次版本号），并自动更新 `package.json` 和 `CHANGELOG.md`。`docs` / `ci` / `chore` 之类的提交不会触发发版。
-- 合并 Release PR 后自动打 tag、创建 GitHub Release，发布镜像 `X.Y.Z`、`X.Y`、`X`（如 `1.2.3`、`1.2`、`1`；`0.x` 不打 `X`），并附上源码包和校验和。
-- Dependabot 的依赖更新用 `fix(deps):`，所以会自动带出补丁版本；Actions 的更新用 `ci(deps):`，不触发发版。
+- 发布正式版本：在 GitHub 打开 Actions → Release → Run workflow，分支选 `main`。它会更新 `package.json` 和 `CHANGELOG.md`、打 tag、创建 GitHub Release，发布镜像 `2026.12.27` 和 `latest`，并附上源码包和校验和。
+- 更新日志来自上次发版后的提交信息：`feat` / `fix` / `perf` / `docs` 会写进去，`feat!:` 或 `BREAKING CHANGE` 单独标出，`build` / `ci` / `chore` 不写。日期版本号看不出有没有不兼容改动，升级前请看更新日志。
 
 ## 切换 AI
 

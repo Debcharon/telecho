@@ -1,43 +1,67 @@
 name: Release
 
-# release-please keeps a "Release PR" open on main that bumps the version in
-# package.json and updates CHANGELOG.md from Conventional Commits
-# (fix -> patch, feat -> minor, feat! / BREAKING CHANGE -> major).
-# Merging that PR creates the vX.Y.Z tag and GitHub Release, and the jobs
-# below then publish the versioned images and release assets.
+# Run this workflow by hand (Actions → Release → Run workflow) to release main.
+# The version is the release date in Beijing time (2026.12.27, then 2026.12.27-2
+# for a second release on the same day). scripts/release.ts updates package.json
+# and CHANGELOG.md from the Conventional Commits since the last tag; this
+# workflow then commits, tags, creates the GitHub Release and publishes the
+# images and release assets.
 #
-# Tags and releases created with GITHUB_TOKEN do not trigger other workflows,
-# so publishing happens in this workflow rather than on a tag push.
+# Commits and tags pushed with GITHUB_TOKEN do not trigger other workflows, so
+# `latest` is published here too; otherwise it would keep the previous version.
+# Both workflows update `latest` only while they are on the newest main commit.
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: release
 
 env:
   DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE || 'microcharon/tg-ai-autoreply' }}
 
 jobs:
-  release-please:
+  release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: write
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.version.outputs.version }}
+      tag_name: v${{ steps.version.outputs.version }}
     steps:
-      - id: release
-        uses: googleapis/release-please-action@v5
+      - uses: actions/checkout@v7
         with:
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Bump version and update changelog
+        id: version
+        run: npx tsx scripts/release.ts
+      - name: Commit, tag and create the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(main): release $VERSION" package.json package-lock.json CHANGELOG.md
+          git tag "v$VERSION"
+          # Fails without changing anything if main has moved on; just run it again
+          git push --atomic origin HEAD:main "v$VERSION"
+          gh release create "v$VERSION" --verify-tag --latest --title "v$VERSION" --notes-file release-notes.md
 
   publish-image:
-    needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    needs: release
     runs-on: ubuntu-latest
     environment: Docker Hub
     permissions:
@@ -46,14 +70,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
+          ref: ${{ needs.release.outputs.tag_name }}
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - name: Login to Docker Hub
@@ -69,41 +86,44 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Lowercase GHCR owner
         run: echo "GHCR_OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
-      - name: Compute image tags (X.Y.Z, X.Y, X)
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: |
-            ${{ env.DOCKERHUB_IMAGE }}
-            ghcr.io/${{ env.GHCR_OWNER }}/tg-ai-autoreply
-          flavor: latest=false
-          # 0.x releases skip the bare major tag
-          tags: |
-            type=semver,pattern={{version}},value=${{ needs.release-please.outputs.tag_name }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release-please.outputs.tag_name }}
-            type=semver,pattern={{major}},value=${{ needs.release-please.outputs.tag_name }},enable=${{ !startsWith(needs.release-please.outputs.tag_name, 'v0.') }}
       - name: Publish versioned image
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          build-args: VERSION=${{ steps.meta.outputs.version }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ needs.release.outputs.version }}
+          tags: |
+            ${{ env.DOCKERHUB_IMAGE }}:${{ needs.release.outputs.version }}
+            ghcr.io/${{ env.GHCR_OWNER }}/tg-ai-autoreply:${{ needs.release.outputs.version }}
+      - name: Point latest at this release
+        # Skipped if main has moved on, since the newer commit's build publishes latest
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          test -n "$head"
+          if [ "$head" != "$(git rev-parse HEAD)" ]; then
+            echo "::notice::main is now at $head, leaving latest to its build"
+            exit 0
+          fi
+          for image in "$DOCKERHUB_IMAGE" "ghcr.io/$GHCR_OWNER/tg-ai-autoreply"; do
+            docker buildx imagetools create -t "$image:latest" "$image:$VERSION"
+          done
 
   upload-assets:
-    needs: [release-please, publish-image]
+    needs: [release, publish-image]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ needs.release.outputs.tag_name }}
       - name: Package source
         env:
-          TAG: ${{ needs.release-please.outputs.tag_name }}
+          TAG: ${{ needs.release.outputs.tag_name }}
         run: |
           set -euo pipefail
           name="tg-ai-autoreply_${TAG}"
@@ -115,5 +135,5 @@ jobs:
       - name: Attach assets to the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.release-please.outputs.tag_name }}
+          TAG: ${{ needs.release.outputs.tag_name }}
         run: gh release upload "$TAG" dist/* --clobber
