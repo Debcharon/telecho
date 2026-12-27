@@ -525,6 +525,21 @@ test("/lang 固定语言后不再跟随 Telegram，选回自动就恢复跟随",
   assert.equal(sent.at(-1)!.text, messagesFor("zh-cn").on);
 });
 
+test("/lang 只管机器人和主人说话的语言，不影响给对方的回复", async () => {
+  const sticker = () => {
+    const m = message(chat, chat, "");
+    delete m.business_message.text;
+    m.business_message.sticker = {};
+    return m;
+  };
+  await bot.handleUpdate(click(OWNER, "lang:ru"));
+  await bot.handleUpdate(sticker());
+  assert.doesNotMatch(lastPrompt.system, /reply in:/); // 不知道主人的 Telegram 语言时，也不拿 /lang 的选择代替
+  await bot.handleUpdate(command(OWNER, "/on", "zh-hans"));
+  await bot.handleUpdate(sticker());
+  assert.match(lastPrompt.system, /reply in: zh-cn$/);
+});
+
 test("陌生人点按钮或按钮内容不对时，语言不变", async () => {
   await bot.handleUpdate(click(STRANGER, "lang:ru"));
   assert.equal(called("editMessageText").length, 0);

@@ -6,7 +6,7 @@ import { config, THINKING_LEVELS } from "./config.js";
 import { describeError, generateReply, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
 import { registerCommands } from "./commands.js";
 import { messagesFor, type Messages } from "./i18n/index.js";
-import { DAY, getConn, HOUR, isOwner, keys, ownerLang, ownerMessages, rememberLang, saveConn, type ConnInfo } from "./state.js";
+import { DAY, getConn, HOUR, isOwner, keys, ownerMessages, rememberLang, saveConn, telegramLang, type ConnInfo } from "./state.js";
 import { store } from "./store/index.js";
 
 // 同一聊天的历史是「读出 → 追加 → 写回」，并发时要排队，否则会互相覆盖
@@ -262,7 +262,8 @@ async function contextLine(msg: Message, ownerId: number): Promise<string> {
   // 用 en-US：Docker 镜像里的 Node 只带英文区域数据
   const now = new Date().toLocaleString("en-US", { timeZone: config.timeZone, dateStyle: "full", timeStyle: "short" });
   // 对方只发了图片或贴纸时看不出语言；不说明的话，AI 会跟着英文提示词用英文回复
-  const lang = msg.from?.language_code ?? (await ownerLang(ownerId));
+  // 这里不能用 /lang 的选择，它只管机器人和主人说话的语言
+  const lang = msg.from?.language_code ?? (await telegramLang(ownerId));
   return (
     `\n\nChatting with: ${name || "unknown"}${msg.from?.username ? ` (@${msg.from.username})` : ""}` +
     `\nCurrent time: ${now}` +

@@ -52,10 +52,12 @@ export async function rememberLang(owner: User) {
   if ((await store.get<Lang>(keys.lang(owner.id))) !== lang) await store.set(keys.lang(owner.id), lang);
 }
 
-export const ownerLang = async (ownerId: number) =>
-  (await store.get<Lang>(keys.chosenLang(ownerId))) ?? (await store.get<Lang>(keys.lang(ownerId)));
+/** 主人的 Telegram 语言，不管 /lang 选了什么 */
+export const telegramLang = (ownerId: number) => store.get<Lang>(keys.lang(ownerId));
 
-export const ownerMessages = async (ownerId: number) => messagesFor(await ownerLang(ownerId));
+/** 给主人看的文字，优先用 /lang 选的语言 */
+export const ownerMessages = async (ownerId: number) =>
+  messagesFor((await store.get<Lang>(keys.chosenLang(ownerId))) ?? (await telegramLang(ownerId)));
 
 /** 旧连接断开的通知可能比新连接来得晚，所以已断开的不覆盖现有记录 */
 async function rememberOwnerConn(connId: string, info: ConnInfo) {
