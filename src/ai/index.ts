@@ -21,7 +21,7 @@ export function getProvider(name: ProviderName = config.provider): AIProvider {
       cached = new ClaudeProvider(config.claude.apiKey, config.claude.model);
       break;
     default:
-      throw new Error(`未知的 AI_PROVIDER: ${name}（可选 gemini / openai / claude）`);
+      throw new Error(`Unknown AI_PROVIDER: ${name} (use gemini / openai / claude)`);
   }
   return cached;
 }
@@ -61,7 +61,7 @@ async function withTimeout<T>(ms: number, run: (signal?: AbortSignal) => Promise
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      reject(new AITimeoutError(`AI 超过 ${ms / 1000} 秒没有完成`));
+      reject(new AITimeoutError(`the AI did not finish within ${ms / 1000} s`));
       controller.abort();
     }, ms);
   });
@@ -91,9 +91,9 @@ export async function generateReply(input: GenerateInput): Promise<GenerateResul
         }),
       );
       if (result.text) return checkLimit(result);
-      console.warn("[ai] 联网搜索没有返回文字，改用普通回复");
+      console.warn("[ai] web search returned no text, falling back to a normal reply");
     } catch (err) {
-      console.error("[ai] 联网搜索失败，改用普通回复", err);
+      console.error("[ai] web search failed, falling back to a normal reply", err);
     }
   }
   const leftMs = totalMs > 0 ? Math.max(totalMs - (Date.now() - start), 1) : 0;
@@ -104,7 +104,7 @@ export async function generateReply(input: GenerateInput): Promise<GenerateResul
 function checkLimit(result: GenerateResult): GenerateResult {
   if (result.truncated)
     console.warn(
-      `[ai] 达到输出上限，回复${result.text ? "被截断" : "为空"}。请调大 MAX_REPLY_TOKENS，或把 THINKING_LEVEL 设为 low`,
+      `[ai] hit the output limit, the reply is ${result.text ? "cut off" : "empty"}. Raise MAX_REPLY_TOKENS or set THINKING_LEVEL to low`,
     );
   return result;
 }

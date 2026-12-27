@@ -53,7 +53,7 @@ jobs:
           for store in memory sqlite; do
             out=$(docker run --rm -e STORE=$store telecho:ci 2>&1 || true)
             echo "$out"
-            echo "$out" | grep -q "缺少 BOT_TOKEN"
+            echo "$out" | grep -q "BOT_TOKEN is missing"
           done
           # 断网时应该卡在域名解析，而不是更早就出错：打包若改了类名，grammY 会一条请求都发不出去
           out=$(docker run --rm --network none -e STORE=memory -e BOT_TOKEN=1:test telecho:ci 2>&1 || true)

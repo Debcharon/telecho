@@ -98,7 +98,7 @@ test("回复因上限为空时写日志说明原因", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   respond = () => ({ candidates: [{ finishReason: "MAX_TOKENS", content: { role: "model", parts: [] } }] });
   assert.deepEqual(await generateReply(input), { text: "", sources: [], truncated: true });
-  assert.match(String(warn.mock.calls[0].arguments[0]), /为空.*MAX_REPLY_TOKENS/);
+  assert.match(String(warn.mock.calls[0].arguments[0]), /empty.*MAX_REPLY_TOKENS/);
 });
 
 test("只有 DeepSeek 官方接口用 max_tokens", async (t) => {

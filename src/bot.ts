@@ -127,7 +127,7 @@ async function notifyOwner(ctx: Context, conn: ConnInfo, text: string, kind = te
     if (await store.setIfAbsent(keys.notice(conn.ownerId, kind), HOUR))
       await ctx.api.sendMessage(conn.ownerChatId, text);
   } catch (err) {
-    console.error("[bot] 提醒主人失败", err);
+    console.error("[bot] failed to notify the owner", err);
   }
 }
 
@@ -148,13 +148,13 @@ function queueKey(ctx: Context): string | undefined {
 // ---------- 机器人 ----------
 
 export function createBot(token = config.botToken) {
-  if (!token) throw new Error("缺少 BOT_TOKEN");
+  if (!token) throw new Error("BOT_TOKEN is missing");
   const badId = config.ownerIds.find((id) => !/^\d+$/.test(id));
-  if (badId) throw new Error(`OWNER_ID 必须是数字 ID，不能是用户名：${badId}`);
+  if (badId) throw new Error(`OWNER_ID must be a numeric ID, not a username: ${badId}`);
   if (config.thinkingLevel && !THINKING_LEVELS.includes(config.thinkingLevel))
-    throw new Error(`THINKING_LEVEL 只能是 ${THINKING_LEVELS.join(" / ")} 或留空：${config.thinkingLevel}`);
+    throw new Error(`THINKING_LEVEL must be ${THINKING_LEVELS.join(" / ")} or empty: ${config.thinkingLevel}`);
   if (!config.ownerIds.length)
-    console.warn("[bot] 没有设置 OWNER_ID，不会自动回复任何消息。给机器人发 /start 可以查到你的 ID。");
+    console.warn("[bot] OWNER_ID is not set, so no message will be answered. Send /start to the bot to find your ID.");
   const bot = new Bot(token, process.env.BOT_INFO ? { botInfo: JSON.parse(process.env.BOT_INFO) } : undefined);
   hideToken(bot);
 
@@ -169,7 +169,7 @@ export function createBot(token = config.botToken) {
   bot.on("business_connection", async (ctx) => {
     const c = ctx.businessConnection;
     if (!isOwner(c.user.id)) {
-      console.warn(`[bot] 忽略非主人账号的连接：${c.user.id}`);
+      console.warn(`[bot] ignored a connection from an account that is not the owner: ${c.user.id}`);
       return;
     }
     const info = toConnInfo(c);
@@ -217,7 +217,7 @@ export function createBot(token = config.botToken) {
     if (await ownerBlocks(connId, conn.ownerId, msg)) return;
 
     if (!(await takeReplySlot(connId, chatId))) {
-      console.warn(`[bot] 聊天 ${chatId} 一小时内已回复 ${config.maxRepliesPerHour} 次，暂不回复`);
+      console.warn(`[bot] chat ${chatId} reached the limit of ${config.maxRepliesPerHour} replies per hour, not replying`);
       const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ") || chatId;
       await notifyOwner(
         ctx,
@@ -238,12 +238,12 @@ export function createBot(token = config.botToken) {
         maxTokens: config.maxReplyTokens,
       });
     } catch (err) {
-      console.error("[ai] 生成失败", err);
+      console.error("[ai] failed to generate a reply", err);
       await notifyOwner(ctx, conn, `⚠️ 自动回复失败：${describeError(err)}。\n详情见服务器日志，同样的问题一小时内只提醒一次。`);
       return; // 出错就不回，避免发出奇怪的内容
     }
     if (!reply.text) {
-      console.warn("[ai] 回复为空，没有发出");
+      console.warn("[ai] the reply is empty, nothing was sent");
       if (reply.truncated)
         await notifyOwner(ctx, conn, "⚠️ 自动回复为空：输出上限被思考用完了。请调大 MAX_REPLY_TOKENS，或把 THINKING_LEVEL 设为 low。");
       return;
@@ -287,7 +287,7 @@ export function createBot(token = config.botToken) {
     );
   });
 
-  bot.catch((err) => console.error("[bot] 处理出错", err.error));
+  bot.catch((err) => console.error("[bot] failed to handle an update", err.error));
   return bot;
 }
 

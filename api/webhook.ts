@@ -4,7 +4,7 @@ import { createBot } from "../src/bot.js";
 import { config } from "../src/config.js";
 
 // 没有密钥时任何人都能伪造消息，所以直接拒绝启动
-if (!config.webhookSecret) throw new Error("缺少 WEBHOOK_SECRET");
+if (!config.webhookSecret) throw new Error("WEBHOOK_SECRET is missing");
 
 const bot = createBot();
 

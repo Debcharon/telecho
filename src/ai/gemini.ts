@@ -9,7 +9,7 @@ export class GeminiProvider implements AIProvider {
   private ai: GoogleGenAI;
 
   constructor(apiKey: string, private model: string) {
-    if (!apiKey) throw new Error("缺少 GEMINI_API_KEY");
+    if (!apiKey) throw new Error("GEMINI_API_KEY is missing");
     this.ai = new GoogleGenAI({ apiKey });
   }
 
