@@ -122,6 +122,12 @@ function command(from: number, text: string, lang?: string) {
     },
   } as any;
 }
+/** 点了 /lang 里的按钮 */
+function click(from: number, data: string, lang?: string) {
+  const user = { id: from, is_bot: false, first_name: "x", language_code: lang };
+  const { message: panel } = command(from, "/lang");
+  return { update_id: seq++, callback_query: { id: "q", chat_instance: "i", from: user, data, message: panel } } as any;
+}
 
 /** 当前聊天的历史，写成「角色:文字」方便比较 */
 async function history() {
@@ -143,7 +149,7 @@ beforeEach(async () => {
   config.ownerTakeoverMinutes = 30;
   config.maxRepliesPerHour = 30;
   await store.del(`off:${OWNER}`);
-  for (const key of [`lang:${OWNER}`, `ownerconn:${OWNER}`, `menu:1:${OWNER}`]) await store.del(key);
+  for (const key of [`lang:${OWNER}`, `chosenlang:${OWNER}`, `ownerconn:${OWNER}`, `menu:1:${OWNER}`]) await store.del(key);
 });
 
 test("主人的私聊会自动回复", async () => {
@@ -482,9 +488,9 @@ test("/start 给出连接步骤，/help 列出全部命令；没设置 OWNER_ID 
   await bot.handleUpdate(command(OWNER, "/start"));
   await bot.handleUpdate(command(OWNER, "/help"));
   assert.match(sent[0].text, /@test_bot/);
-  for (const name of ["start", "help", "status", "off", "on"]) assert.match(sent[1].text, new RegExp(`^/${name} — `, "m"));
+  for (const name of ["start", "help", "status", "off", "on", "lang"]) assert.match(sent[1].text, new RegExp(`^/${name} — `, "m"));
   sent = [];
-  for (const name of ["/start", "/help", "/off"]) await bot.handleUpdate(command(STRANGER, name));
+  for (const name of ["/start", "/help", "/off", "/lang"]) await bot.handleUpdate(command(STRANGER, name));
   assert.equal(sent.length, 0);
   config.ownerIds = [];
   await bot.handleUpdate(command(STRANGER, "/help", "ru"));
@@ -499,15 +505,43 @@ test("命令只在和机器人的私聊里有效", async () => {
   assert.equal(await store.get(`off:${OWNER}`), null);
 });
 
+test("/lang 固定语言后不再跟随 Telegram，选回自动就恢复跟随", async () => {
+  await bot.handleUpdate(command(OWNER, "/lang", "zh-hans"));
+  const [panel] = called("sendMessage");
+  assert.equal(panel.text, messagesFor("zh-cn").chooseLang);
+  const labels = (p: any) => p.reply_markup.inline_keyboard.flat().map((b: any) => b.text);
+  assert.deepEqual(labels(panel), ["✅ 跟随 Telegram", "English", "简体中文", "繁體中文", "Русский"]);
+
+  await bot.handleUpdate(click(OWNER, "lang:ru", "zh-hans"));
+  assert.equal(called("answerCallbackQuery").length, 1);
+  const [edited] = called("editMessageText");
+  assert.equal(edited.text, messagesFor("ru").chooseLang);
+  assert.ok(labels(edited).includes("✅ Русский"));
+  await bot.handleUpdate(command(OWNER, "/on", "zh-hans"));
+  assert.equal(sent.at(-1)!.text, messagesFor("ru").on);
+
+  await bot.handleUpdate(click(OWNER, "lang:auto", "zh-hans"));
+  await bot.handleUpdate(command(OWNER, "/on", "zh-hans"));
+  assert.equal(sent.at(-1)!.text, messagesFor("zh-cn").on);
+});
+
+test("陌生人点按钮或按钮内容不对时，语言不变", async () => {
+  await bot.handleUpdate(click(STRANGER, "lang:ru"));
+  assert.equal(called("editMessageText").length, 0);
+  await bot.handleUpdate(click(OWNER, "lang:xx"));
+  assert.equal(await store.get(`chosenlang:${OWNER}`), null);
+  assert.equal(await store.get(`chosenlang:${STRANGER}`), null);
+});
+
 test("命令菜单只给主人设置，内容没变不重复设置，换语言后更新", async () => {
   await bot.handleUpdate(command(STRANGER, "/status"));
   assert.equal(called("setMyCommands").length, 0);
   await bot.handleUpdate(command(OWNER, "/status"));
   await bot.handleUpdate(command(OWNER, "/on"));
-  await bot.handleUpdate(command(OWNER, "/on", "ru"));
+  await bot.handleUpdate(click(OWNER, "lang:ru"));
   const menus = called("setMyCommands");
   assert.deepEqual(menus.map((m) => m.scope), Array(2).fill({ type: "chat", chat_id: OWNER }));
-  assert.deepEqual(menus[0].commands.map((c: any) => c.command), ["status", "off", "on", "help", "start"]);
+  assert.deepEqual(menus[0].commands.map((c: any) => c.command), ["status", "off", "on", "lang", "help", "start"]);
   assert.deepEqual(menus.map((m) => m.commands[2].description), [messagesFor("en").commands.on, messagesFor("ru").commands.on]);
 });
 

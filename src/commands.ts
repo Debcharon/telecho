@@ -1,8 +1,9 @@
 // 主人和机器人私聊时用的命令，以及 Telegram 里的命令菜单
 import { GrammyError, type Api, type Bot } from "grammy";
+import type { InlineKeyboardButton } from "grammy/types";
 import { modelLabel, searchEnabled } from "./ai/index.js";
 import { config } from "./config.js";
-import { COMMANDS, detectLang, messagesFor } from "./i18n/index.js";
+import { COMMANDS, detectLang, LANG_NAMES, LANGS, messagesFor, type Lang } from "./i18n/index.js";
 import { connectionState, DAY, HOUR, isOwner, keys, ownerMessages, rememberLang } from "./state.js";
 import { store } from "./store/index.js";
 import { appVersion } from "./version.js";
@@ -52,9 +53,27 @@ export async function syncMenu(api: Api, botId: number, ownerId: number) {
   }
 }
 
+async function langPanel(ownerId: number) {
+  const chosen = (await store.get<Lang>(keys.chosenLang(ownerId))) ?? "auto";
+  const t = await ownerMessages(ownerId);
+  const button = (code: Lang | "auto", label: string): InlineKeyboardButton => ({
+    text: code === chosen ? `✅ ${label}` : label,
+    callback_data: `lang:${code}`,
+  });
+  return {
+    text: t.chooseLang,
+    reply_markup: {
+      inline_keyboard: [
+        [button("auto", t.followTelegram)],
+        ...LANGS.map((code) => [button(code, LANG_NAMES[code])]),
+      ],
+    },
+  };
+}
+
 export function registerCommands(bot: Bot) {
   // 只听和机器人的私聊；business_message 也算“私聊”，所以要先限定 update 的种类
-  const chat = bot.on("message").chatType("private");
+  const chat = bot.on(["message", "callback_query:data"]).chatType("private");
 
   // 还没配置主人时，告诉对方自己的 ID，方便填写 OWNER_ID
   chat.command(["start", "help", "status"], async (ctx, next) => {
@@ -117,5 +136,22 @@ export function registerCommands(bot: Bot) {
   owner.command("on", async (ctx) => {
     await store.del(keys.globalOff(ctx.from.id));
     await ctx.reply((await ownerMessages(ctx.from.id)).on);
+  });
+
+  owner.command("lang", async (ctx) => {
+    const { text, reply_markup } = await langPanel(ctx.from.id);
+    await ctx.reply(text, { reply_markup });
+  });
+
+  owner.callbackQuery(/^lang:(.+)$/, async (ctx) => {
+    const code = ctx.match[1];
+    if (code === "auto") await store.del(keys.chosenLang(ctx.from.id));
+    else if (LANGS.includes(code as Lang)) await store.set(keys.chosenLang(ctx.from.id), code);
+    await ctx.answerCallbackQuery().catch(() => {}); // 点击太久以前的按钮会报错，不影响切换
+    const { text, reply_markup } = await langPanel(ctx.from.id);
+    await ctx.editMessageText(text, { reply_markup }).catch((err) => {
+      // 点了当前已选的语言，内容没有变化
+      if (!(err instanceof GrammyError && err.description.includes("not modified"))) throw err;
+    });
   });
 }

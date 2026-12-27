@@ -1,5 +1,5 @@
 /** 命令菜单和 /help 都按这个顺序显示 */
-export const COMMANDS = ["status", "off", "on", "help", "start"] as const;
+export const COMMANDS = ["status", "off", "on", "lang", "help", "start"] as const;
 export type CommandName = (typeof COMMANDS)[number];
 
 /** unknown：机器人还没见过任何连接，说不准有没有连上 */
@@ -32,6 +32,8 @@ export interface Messages {
   offInvalid: string;
   on: string;
   yourId(id: number | undefined): string;
+  chooseLang: string;
+  followTelegram: string;
   status(s: StatusInfo): string;
   rateLimited(name: string, limit: number): string;
   replyFailed(reason: string): string;

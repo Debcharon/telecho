@@ -27,7 +27,10 @@ export const keys = {
   ownerReply: (connId: string, chatId: number) => `ownerreply:${connId}:${chatId}`,
   notice: (ownerId: number, kind: string) => `notice:${ownerId}:${kind}`,
   update: (id: number) => `upd:${id}`,
+  /** 从 Telegram 识别到的语言 */
   lang: (ownerId: number) => `lang:${ownerId}`,
+  /** 用 /lang 固定的语言，优先于识别到的 */
+  chosenLang: (ownerId: number) => `chosenlang:${ownerId}`,
   menu: (botId: number, ownerId: number) => `menu:${botId}:${ownerId}`,
 };
 
@@ -49,7 +52,8 @@ export async function rememberLang(owner: User) {
   if ((await store.get<Lang>(keys.lang(owner.id))) !== lang) await store.set(keys.lang(owner.id), lang);
 }
 
-export const ownerLang = (ownerId: number) => store.get<Lang>(keys.lang(ownerId));
+export const ownerLang = async (ownerId: number) =>
+  (await store.get<Lang>(keys.chosenLang(ownerId))) ?? (await store.get<Lang>(keys.lang(ownerId)));
 
 export const ownerMessages = async (ownerId: number) => messagesFor(await ownerLang(ownerId));
 

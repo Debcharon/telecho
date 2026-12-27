@@ -1,7 +1,7 @@
 // 语言识别，以及四种语言的文字有没有漏填变量
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { COMMANDS, detectLang, LANGS, messagesFor, type Messages, type StatusInfo } from "../src/i18n/index.js";
+import { COMMANDS, detectLang, LANG_NAMES, LANGS, messagesFor, type Messages, type StatusInfo } from "../src/i18n/index.js";
 
 test("按 Telegram 的 language_code 选语言", () => {
   const cases: Record<string, string> = {
@@ -48,6 +48,8 @@ const required = (m: Messages): [string, string[]][] => [
   [m.offInvalid, ["/off 30m", "/off 2h", "/off 1d", "365d", "/on"]],
   [m.start("@BOT"), ["@BOT", "Telegram Premium", "1.", "2.", "3.", "/help"]],
   [m.help("LIST"), ["LIST", "/off 30m", "/off 2h", "/off 1d"]],
+  [m.chooseLang, []],
+  [m.followTelegram, ["Telegram"]],
   [m.status({ ...info, off: "TIME" }), ["TIME"]],
   [m.status({ ...info, connection: "unknown" }), ["/start"]],
   [m.status({ ...info, connection: "disconnected" }), ["/start"]],
@@ -80,6 +82,7 @@ for (const lang of LANGS) {
     const states = (["ok", "noReplyRight", "disconnected", "unknown"] as const).map((connection) => m.status({ ...info, connection }));
     assert.equal(new Set(states).size, 4);
     assert.ok(COMMANDS.every((name) => m.commands[name].length <= 256)); // Telegram 的上限
+    assert.ok(LANG_NAMES[lang]);
     assert.ok(!/undefined|null/.test(m.status({ ...info, thinking: undefined, excluded: [] })));
     if (lang !== "en") assert.ok(required(m).every(([text], i) => text !== required(messagesFor("en"))[i][0]));
     if (lang === "en" || lang === "ru") assert.doesNotMatch(required(m).flat().join(), /[\p{Script=Han}：（）「」]/u);

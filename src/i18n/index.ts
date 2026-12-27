@@ -11,6 +11,8 @@ const catalog = { en, "zh-cn": zhCN, "zh-tw": zhTW, ru } satisfies Record<string
 
 export type Lang = keyof typeof catalog;
 export const LANGS = Object.keys(catalog) as Lang[];
+/** 语言按钮上的名字，用各语言自己的写法，看不懂当前界面也能选 */
+export const LANG_NAMES: Record<Lang, string> = { en: "English", "zh-cn": "简体中文", "zh-tw": "繁體中文", ru: "Русский" };
 
 /** 没有记录或不认识的语言用英文 */
 export const messagesFor = (lang?: string | null): Messages => catalog[lang as Lang] ?? en;

@@ -5,6 +5,7 @@ export const en: Messages = {
     status: "Show the current state",
     off: "Pause all auto-replies, e.g. /off 2h",
     on: "Resume auto-replies",
+    lang: "Choose my language",
     help: "List the commands",
     start: "How to connect me to your account",
   },
@@ -23,6 +24,8 @@ export const en: Messages = {
     "I did not understand that duration, so nothing has changed. Examples: /off 30m, /off 2h, /off 1d (365d at most). Send just /off to pause until you send /on.",
   on: "Auto-replies are on.",
   yourId: (id) => `Your Telegram ID: ${id}\nIf you own this bot, set OWNER_ID to this number and restart.`,
+  chooseLang: "Which language should I use with you? This does not affect replies to other people.",
+  followTelegram: "Same as Telegram",
   status: (s) =>
     [
       `Auto-reply: ${typeof s.off === "string" ? `paused until ${s.off}` : s.off ? "paused" : "on"}`,

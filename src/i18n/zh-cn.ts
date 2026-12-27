@@ -5,6 +5,7 @@ export const zhCN: Messages = {
     status: "查看当前状态",
     off: "暂停全部自动回复，如 /off 2h",
     on: "恢复自动回复",
+    lang: "选择我和你说话用的语言",
     help: "查看命令说明",
     start: "怎么把我连接到你的账号",
   },
@@ -22,6 +23,8 @@ export const zhCN: Messages = {
     "没看懂这个时长，所以什么都没改。可以这样写：/off 30m、/off 2h、/off 1d（最长 365d）。只发 /off 会一直暂停，直到你发 /on。",
   on: "自动回复已开启。",
   yourId: (id) => `你的 Telegram ID：${id}\n如果你是机器人的主人，请把它填到 OWNER_ID 并重启。`,
+  chooseLang: "我和你说话用哪种语言？不影响给别人的回复。",
+  followTelegram: "跟随 Telegram",
   status: (s) =>
     [
       `自动回复：${typeof s.off === "string" ? `已暂停，${s.off} 恢复` : s.off ? "已暂停" : "开启中"}`,

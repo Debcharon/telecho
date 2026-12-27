@@ -5,6 +5,7 @@ export const zhTW: Messages = {
     status: "查看目前狀態",
     off: "暫停全部自動回覆，如 /off 2h",
     on: "恢復自動回覆",
+    lang: "選擇我和你說話用的語言",
     help: "查看指令說明",
     start: "如何把我連接到你的帳號",
   },
@@ -22,6 +23,8 @@ export const zhTW: Messages = {
     "看不懂這個時長，所以什麼都沒改。可以這樣寫：/off 30m、/off 2h、/off 1d（最長 365d）。只傳送 /off 會一直暫停，直到你傳送 /on。",
   on: "自動回覆已開啟。",
   yourId: (id) => `你的 Telegram ID：${id}\n如果你是機器人的主人，請把它填到 OWNER_ID 並重新啟動。`,
+  chooseLang: "我和你說話用哪種語言？不影響給別人的回覆。",
+  followTelegram: "跟隨 Telegram",
   status: (s) =>
     [
       `自動回覆：${typeof s.off === "string" ? `已暫停，${s.off} 恢復` : s.off ? "已暫停" : "開啟中"}`,
