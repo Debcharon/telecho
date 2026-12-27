@@ -40,6 +40,7 @@ const { ClaudeProvider } = await import("../src/ai/claude.js");
 const { OpenAIProvider } = await import("../src/ai/openai.js");
 const { config } = await import("../src/config.js");
 const { createBot } = await import("../src/bot.js");
+const { messagesFor } = await import("../src/i18n/index.js");
 
 const input = { system: "S", history: [{ role: "user" as const, text: "你好" }], maxTokens: 500 };
 
@@ -137,7 +138,7 @@ test("搜索和普通回复都超时，提醒里写的是设定的总时长", as
   config.webSearch = true;
   respond = () => undefined;
   const err = await generateReply(input).catch((e) => e);
-  assert.equal(describeError(err), "AI 超过 0.3 秒没有完成");
+  assert.equal(describeError(err, messagesFor("zh-cn")), "AI 超过 0.3 秒没有完成");
 });
 
 test("搜索超时后仍有时间退回普通回复", async () => {
