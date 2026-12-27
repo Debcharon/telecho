@@ -1,5 +1,30 @@
 # Changelog
 
+## [2026.12.27-2](https://github.com/Debcharon/telecho/compare/v2026.12.27...v2026.12.27-2) (2026-12-27)
+
+### ⚠ BREAKING CHANGES
+
+* Docker images are now published as microcharon/telecho and ghcr.io/debcharon/telecho. The old image names get no more updates.
+
+### Features
+
+* add /lang to choose the bot language ([d932625](https://github.com/Debcharon/telecho/commit/d932625b89467672326c583fd8f2ef5420caa51a))
+* add /help, timed /off and a command menu ([5466b7f](https://github.com/Debcharon/telecho/commit/5466b7f2b7757a5406c144465652366bd1f48e8b))
+* localize owner messages in four languages ([4ca7b71](https://github.com/Debcharon/telecho/commit/4ca7b71e0d1990e3f1aa3cad705f89d1a6ed67ce))
+* use English prompts and neutral source links ([bb0c913](https://github.com/Debcharon/telecho/commit/bb0c9136f5a8b514ef54c278caf2cf8264ed0369))
+* write logs and startup errors in English ([631b550](https://github.com/Debcharon/telecho/commit/631b5500d4cd7636e69ad2c505b029224e690809))
+
+### Bug Fixes
+
+* keep the /lang choice out of replies to other people ([7e3a541](https://github.com/Debcharon/telecho/commit/7e3a541f877f2f3e6bced8e470dc43d966b2a0c3))
+
+### Documentation
+
+* add the MIT license ([cc627f1](https://github.com/Debcharon/telecho/commit/cc627f10c72a2e987140443bb43143dac3ad6891))
+* make the English README the default ([b22d7ce](https://github.com/Debcharon/telecho/commit/b22d7cec472b46d2d14d853154506110b16890ae))
+* describe the commands and the webhook upgrade step ([3227784](https://github.com/Debcharon/telecho/commit/32277845a8db9552307773ecb53b9a43474ab972))
+* describe the languages and English logs ([81579e5](https://github.com/Debcharon/telecho/commit/81579e5f6993d1e6ef56c49263de45365fed1c29))
+
 ## [2026.12.27](https://github.com/Debcharon/tg-ai-autoreply/compare/v2.0.0...v2026.12.27) (2026-12-27)
 
 ### Features
