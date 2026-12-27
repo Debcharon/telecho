@@ -1,65 +1,13 @@
 import { sequentialize } from "@grammyjs/runner";
 import { Bot, type Context } from "grammy";
 import { hideToken } from "./redact.js";
-import type { BusinessConnection, Message, MessageEntity, User } from "grammy/types";
+import type { Message, MessageEntity } from "grammy/types";
 import { config, THINKING_LEVELS } from "./config.js";
-import { describeError, generateReply, modelLabel, searchEnabled, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
-import { detectLang, messagesFor, type Lang, type Messages } from "./i18n/index.js";
+import { describeError, generateReply, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
+import { registerCommands } from "./commands.js";
+import { messagesFor, type Messages } from "./i18n/index.js";
+import { DAY, getConn, HOUR, isOwner, keys, ownerMessages, rememberLang, saveConn, telegramLang, type ConnInfo } from "./state.js";
 import { store } from "./store/index.js";
-import { appVersion } from "./version.js";
-
-const HOUR = 60 * 60;
-const DAY = 24 * HOUR;
-
-interface ConnInfo {
-  ownerId: number;
-  ownerChatId: number;
-  enabled: boolean;
-  canReply: boolean;
-}
-
-// ---------- 存储小工具 ----------
-
-const keys = {
-  conn: (id: string) => `conn:${id}`,
-  history: (connId: string, chatId: number) => `hist:${connId}:${chatId}`,
-  pause: (connId: string, chatId: number) => `pause:${connId}:${chatId}`,
-  globalOff: (ownerId: number) => `off:${ownerId}`,
-  replySlot: (connId: string, chatId: number, slot: number) => `rate:${connId}:${chatId}:${slot}`,
-  ownerReply: (connId: string, chatId: number) => `ownerreply:${connId}:${chatId}`,
-  notice: (ownerId: number, kind: string) => `notice:${ownerId}:${kind}`,
-  update: (id: number) => `upd:${id}`,
-  lang: (ownerId: number) => `lang:${ownerId}`,
-};
-
-function toConnInfo(c: BusinessConnection): ConnInfo {
-  return {
-    ownerId: c.user.id,
-    ownerChatId: c.user_chat_id,
-    enabled: c.is_enabled,
-    canReply: c.rights?.can_reply === true,
-  };
-}
-
-/** 主人的 Telegram 换了语言就记下来：机器人主动发提醒时拿不到 language_code，只能用存下的 */
-async function rememberLang(owner: User) {
-  if (!owner.language_code) return;
-  const lang = detectLang(owner.language_code);
-  if ((await store.get<Lang>(keys.lang(owner.id))) !== lang) await store.set(keys.lang(owner.id), lang);
-}
-
-const ownerMessages = async (ownerId: number) => messagesFor(await store.get<Lang>(keys.lang(ownerId)));
-
-async function getConn(ctx: Context, connId: string): Promise<ConnInfo> {
-  const cached = await store.get<ConnInfo>(keys.conn(connId));
-  if (cached) return cached;
-  // 冷启动或内存存储丢失时，直接向 Telegram 查询
-  const connection = await ctx.api.getBusinessConnection(connId);
-  const info = toConnInfo(connection);
-  if (isOwner(info.ownerId)) await rememberLang(connection.user);
-  await store.set(keys.conn(connId), info, 30 * DAY);
-  return info;
-}
 
 // 同一聊天的历史是「读出 → 追加 → 写回」，并发时要排队，否则会互相覆盖
 const historyLocks = new Map<string, Promise<unknown>>();
@@ -107,8 +55,6 @@ function isExcluded(chat: Message["chat"]): boolean {
   if (config.onlyChats.length && !ids.some((i) => config.onlyChats.includes(i))) return true;
   return ids.some((i) => config.excludeChats.includes(i));
 }
-
-const isOwner = (userId?: number) => userId !== undefined && config.ownerIds.includes(String(userId));
 
 function isStale(msg: Message): boolean {
   return config.maxMessageAgeMinutes > 0 && Date.now() / 1000 - msg.date > config.maxMessageAgeMinutes * 60;
@@ -185,10 +131,7 @@ export function createBot(token = config.botToken) {
       console.warn(`[bot] ignored a connection from an account that is not the owner: ${c.user.id}`);
       return;
     }
-    const info = toConnInfo(c);
-    await store.set(keys.conn(c.id), info, 30 * DAY);
-    await rememberLang(c.user);
-
+    const info = await saveConn(c);
     const t = await ownerMessages(info.ownerId);
     const note = !info.enabled ? t.disconnected : info.canReply ? t.connected(config.provider) : t.noReplyRight;
     await ctx.api.sendMessage(info.ownerChatId, note).catch(() => {});
@@ -200,7 +143,7 @@ export function createBot(token = config.botToken) {
     const connId = msg.business_connection_id;
     if (!connId) return;
     const chatId = msg.chat.id;
-    const conn = await getConn(ctx, connId);
+    const conn = await getConn(ctx.api, connId);
     if (!isOwner(conn.ownerId)) return; // 别人把机器人连到了自己的账号
     const text = messageText(msg);
 
@@ -266,39 +209,7 @@ export function createBot(token = config.botToken) {
   });
 
   // 3) 你直接和机器人私聊：开关命令
-  bot.command("off", async (ctx) => {
-    if (!isOwner(ctx.from?.id)) return;
-    await store.set(keys.globalOff(ctx.from!.id), true);
-    await rememberLang(ctx.from!);
-    await ctx.reply((await ownerMessages(ctx.from!.id)).off);
-  });
-  bot.command("on", async (ctx) => {
-    if (!isOwner(ctx.from?.id)) return;
-    await store.del(keys.globalOff(ctx.from!.id));
-    await rememberLang(ctx.from!);
-    await ctx.reply((await ownerMessages(ctx.from!.id)).on);
-  });
-  bot.command(["status", "start"], async (ctx) => {
-    // 还没配置主人时，告诉对方自己的 ID，方便填写 OWNER_ID
-    if (!config.ownerIds.length) {
-      await ctx.reply(messagesFor(detectLang(ctx.from?.language_code)).yourId(ctx.from?.id));
-      return;
-    }
-    if (!isOwner(ctx.from?.id)) return;
-    await rememberLang(ctx.from!);
-    const t = await ownerMessages(ctx.from!.id);
-    await ctx.reply(
-      t.status({
-        off: Boolean(await store.get(keys.globalOff(ctx.from!.id))),
-        model: modelLabel(),
-        thinking: config.thinkingLevel,
-        search: searchEnabled(),
-        excluded: config.excludeChats,
-        takeoverMinutes: config.ownerTakeoverMinutes,
-        version: appVersion(),
-      }),
-    );
-  });
+  registerCommands(bot);
 
   bot.catch((err) => console.error("[bot] failed to handle an update", err.error));
   return bot;
@@ -351,7 +262,8 @@ async function contextLine(msg: Message, ownerId: number): Promise<string> {
   // 用 en-US：Docker 镜像里的 Node 只带英文区域数据
   const now = new Date().toLocaleString("en-US", { timeZone: config.timeZone, dateStyle: "full", timeStyle: "short" });
   // 对方只发了图片或贴纸时看不出语言；不说明的话，AI 会跟着英文提示词用英文回复
-  const lang = msg.from?.language_code ?? (await store.get<Lang>(keys.lang(ownerId)));
+  // 这里不能用 /lang 的选择，它只管机器人和主人说话的语言
+  const lang = msg.from?.language_code ?? (await telegramLang(ownerId));
   return (
     `\n\nChatting with: ${name || "unknown"}${msg.from?.username ? ` (@${msg.from.username})` : ""}` +
     `\nCurrent time: ${now}` +

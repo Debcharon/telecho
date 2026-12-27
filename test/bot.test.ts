@@ -47,17 +47,28 @@ Object.assign(process.env, {
 
 const { createBot } = await import("../src/bot.js");
 const { config } = await import("../src/config.js");
+const { formatTime, parseDuration } = await import("../src/commands.js");
 const { store } = await import("../src/store/index.js");
 const { appVersion } = await import("../src/version.js");
 const { messagesFor } = await import("../src/i18n/index.js");
 
 let sent: { chat: number; text: string }[] = [];
+let calls: { method: string; payload: any }[] = [];
+const called = (method: string) => calls.filter((c) => c.method === method).map((c) => c.payload);
+/** 改写 getBusinessConnection 的结果；返回 Error 表示请求失败 */
+let live: (id: string) => object | Error = () => ({});
+/** 让某个方法返回失败 */
+let failing: string | undefined;
 const newBot = () => {
   const b = createBot();
   b.api.config.use(async (_prev, method, payload: any) => {
+    calls.push({ method, payload });
+    if (method === failing) return { ok: false, error_code: 400, description: "Bad Request: chat not found" } as any;
     if (method === "getBusinessConnection") {
       const ownerId = payload.business_connection_id === "stranger" ? STRANGER : OWNER;
-      return { ok: true, result: connection(payload.business_connection_id, ownerId) } as any;
+      const override = live(payload.business_connection_id);
+      if (override instanceof Error) throw override;
+      return { ok: true, result: { ...connection(payload.business_connection_id, ownerId), ...override } } as any;
     }
     if (method === "sendMessage") sent.push({ chat: payload.chat_id, text: payload.text });
     return { ok: true, result: true } as any;
@@ -107,9 +118,15 @@ function command(from: number, text: string, lang?: string) {
       chat: { id: from, type: "private", first_name: "x" },
       from: { id: from, is_bot: false, first_name: "x", language_code: lang },
       text,
-      entities: [{ type: "bot_command", offset: 0, length: text.length }],
+      entities: [{ type: "bot_command", offset: 0, length: text.split(" ")[0].length }],
     },
   } as any;
+}
+/** 点了 /lang 里的按钮 */
+function click(from: number, data: string, lang?: string) {
+  const user = { id: from, is_bot: false, first_name: "x", language_code: lang };
+  const { message: panel } = command(from, "/lang");
+  return { update_id: seq++, callback_query: { id: "q", chat_instance: "i", from: user, data, message: panel } } as any;
 }
 
 /** 当前聊天的历史，写成「角色:文字」方便比较 */
@@ -120,6 +137,9 @@ async function history() {
 
 beforeEach(async () => {
   sent = [];
+  calls = [];
+  live = () => ({});
+  failing = undefined;
   aiCalls = 0;
   aiStatus = 200;
   aiChoice = { finish_reason: "stop", message: { role: "assistant", content: "AI回复" } };
@@ -129,7 +149,7 @@ beforeEach(async () => {
   config.ownerTakeoverMinutes = 30;
   config.maxRepliesPerHour = 30;
   await store.del(`off:${OWNER}`);
-  await store.del(`lang:${OWNER}`);
+  for (const key of [`lang:${OWNER}`, `chosenlang:${OWNER}`, `ownerconn:${OWNER}`, `menu:1:${OWNER}`]) await store.del(key);
 });
 
 test("主人的私聊会自动回复", async () => {
@@ -394,4 +414,185 @@ test("webhook 拒绝密钥不对的请求", async () => {
   );
   assert.equal(res.status, 401);
   assert.equal(aiCalls, 0);
+});
+
+// ---------- 命令 ----------
+
+test("时长换算：支持天、小时、分钟，看不懂的不接受", () => {
+  const cases: Record<string, number | undefined> = {
+    "30m": 1800,
+    "2h": 7200,
+    " 2 H ": 7200,
+    "1d": 86400,
+    "1d12h": 129600,
+    "1h 30m": 5400,
+    "365d": 365 * 86400,
+    "366d": undefined,
+    "0h": undefined,
+    "": undefined,
+    "2": undefined,
+    "-2h": undefined,
+    "1.5h": undefined,
+    "1 2h": undefined,
+    "30m2h": undefined,
+    "2 hours": undefined,
+    ["9".repeat(400) + "d"]: undefined,
+  };
+  for (const [text, seconds] of Object.entries(cases)) assert.equal(parseDuration(text), seconds, text);
+});
+
+test("恢复时间按设定的时区显示，午夜写成 00 点", () => {
+  assert.equal(formatTime(Date.UTC(2026, 11, 27, 12, 30)), "2026-12-27 20:30 (Asia/Shanghai)");
+  assert.equal(formatTime(Date.UTC(2026, 11, 27, 16, 5)), "2026-12-28 00:05 (Asia/Shanghai)");
+});
+
+test("/off 2h 到时间自动恢复，/status 显示恢复时间", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const until = formatTime(Date.now() + 2 * 3600_000);
+  await bot.handleUpdate(command(OWNER, "/off 2h"));
+  assert.equal(sent[0].text, messagesFor("en").offUntil(until));
+  await bot.handleUpdate(command(OWNER, "/status"));
+  assert.ok(sent[1].text.includes(`paused until ${until}`));
+  t.mock.timers.tick(2 * 3600_000 - 1000);
+  await bot.handleUpdate(message(chat, chat, "在吗"));
+  assert.equal(aiCalls, 0);
+  t.mock.timers.tick(2000);
+  await bot.handleUpdate(message(chat, chat, "在吗"));
+  assert.equal(aiCalls, 1);
+});
+
+test("定时暂停之后再发 /off，就一直暂停；/on 随时恢复", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  await bot.handleUpdate(command(OWNER, "/off 30m"));
+  await bot.handleUpdate(command(OWNER, "/off"));
+  t.mock.timers.tick(24 * 3600_000);
+  await bot.handleUpdate(message(chat, chat, "在吗"));
+  assert.equal(aiCalls, 0);
+  await bot.handleUpdate(command(OWNER, "/off 1d"));
+  await bot.handleUpdate(command(OWNER, "/on"));
+  await bot.handleUpdate(message(chat, chat, "在吗"));
+  assert.equal(aiCalls, 1);
+});
+
+test("/off 的时长看不懂时说明用法，不改变当前状态", async () => {
+  await bot.handleUpdate(command(OWNER, "/off soon"));
+  assert.equal(sent[0].text, messagesFor("en").offInvalid);
+  await bot.handleUpdate(message(chat, chat, "在吗"));
+  assert.equal(aiCalls, 1);
+  await bot.handleUpdate(command(OWNER, "/off"));
+  await bot.handleUpdate(command(OWNER, "/off soon"));
+  assert.equal(await store.get(`off:${OWNER}`), true);
+});
+
+test("/start 给出连接步骤，/help 列出全部命令；没设置 OWNER_ID 时都只告诉对方 ID", async () => {
+  await bot.handleUpdate(command(OWNER, "/start"));
+  await bot.handleUpdate(command(OWNER, "/help"));
+  assert.match(sent[0].text, /@test_bot/);
+  for (const name of ["start", "help", "status", "off", "on", "lang"]) assert.match(sent[1].text, new RegExp(`^/${name} — `, "m"));
+  sent = [];
+  for (const name of ["/start", "/help", "/off", "/lang"]) await bot.handleUpdate(command(STRANGER, name));
+  assert.equal(sent.length, 0);
+  config.ownerIds = [];
+  await bot.handleUpdate(command(STRANGER, "/help", "ru"));
+  assert.deepEqual(sent.map((s) => s.text), [messagesFor("ru").yourId(STRANGER)]);
+});
+
+test("命令只在和机器人的私聊里有效", async () => {
+  const update = command(OWNER, "/off");
+  update.message.chat = { id: -100, type: "supergroup", title: "g" };
+  await bot.handleUpdate(update);
+  assert.deepEqual(sent, []);
+  assert.equal(await store.get(`off:${OWNER}`), null);
+});
+
+test("/lang 固定语言后不再跟随 Telegram，选回自动就恢复跟随", async () => {
+  await bot.handleUpdate(command(OWNER, "/lang", "zh-hans"));
+  const [panel] = called("sendMessage");
+  assert.equal(panel.text, messagesFor("zh-cn").chooseLang);
+  const labels = (p: any) => p.reply_markup.inline_keyboard.flat().map((b: any) => b.text);
+  assert.deepEqual(labels(panel), ["✅ 跟随 Telegram", "English", "简体中文", "繁體中文", "Русский"]);
+
+  await bot.handleUpdate(click(OWNER, "lang:ru", "zh-hans"));
+  assert.equal(called("answerCallbackQuery").length, 1);
+  const [edited] = called("editMessageText");
+  assert.equal(edited.text, messagesFor("ru").chooseLang);
+  assert.ok(labels(edited).includes("✅ Русский"));
+  await bot.handleUpdate(command(OWNER, "/on", "zh-hans"));
+  assert.equal(sent.at(-1)!.text, messagesFor("ru").on);
+
+  await bot.handleUpdate(click(OWNER, "lang:auto", "zh-hans"));
+  await bot.handleUpdate(command(OWNER, "/on", "zh-hans"));
+  assert.equal(sent.at(-1)!.text, messagesFor("zh-cn").on);
+});
+
+test("/lang 只管机器人和主人说话的语言，不影响给对方的回复", async () => {
+  const sticker = () => {
+    const m = message(chat, chat, "");
+    delete m.business_message.text;
+    m.business_message.sticker = {};
+    return m;
+  };
+  await bot.handleUpdate(click(OWNER, "lang:ru"));
+  await bot.handleUpdate(sticker());
+  assert.doesNotMatch(lastPrompt.system, /reply in:/); // 不知道主人的 Telegram 语言时，也不拿 /lang 的选择代替
+  await bot.handleUpdate(command(OWNER, "/on", "zh-hans"));
+  await bot.handleUpdate(sticker());
+  assert.match(lastPrompt.system, /reply in: zh-cn$/);
+});
+
+test("陌生人点按钮或按钮内容不对时，语言不变", async () => {
+  await bot.handleUpdate(click(STRANGER, "lang:ru"));
+  assert.equal(called("editMessageText").length, 0);
+  await bot.handleUpdate(click(OWNER, "lang:xx"));
+  assert.equal(await store.get(`chosenlang:${OWNER}`), null);
+  assert.equal(await store.get(`chosenlang:${STRANGER}`), null);
+});
+
+test("命令菜单只给主人设置，内容没变不重复设置，换语言后更新", async () => {
+  await bot.handleUpdate(command(STRANGER, "/status"));
+  assert.equal(called("setMyCommands").length, 0);
+  await bot.handleUpdate(command(OWNER, "/status"));
+  await bot.handleUpdate(command(OWNER, "/on"));
+  await bot.handleUpdate(click(OWNER, "lang:ru"));
+  const menus = called("setMyCommands");
+  assert.deepEqual(menus.map((m) => m.scope), Array(2).fill({ type: "chat", chat_id: OWNER }));
+  assert.deepEqual(menus[0].commands.map((c: any) => c.command), ["status", "off", "on", "lang", "help", "start"]);
+  assert.deepEqual(menus.map((m) => m.commands[2].description), [messagesFor("en").commands.on, messagesFor("ru").commands.on]);
+});
+
+test("命令菜单设置失败不影响命令，下次再试", async () => {
+  failing = "setMyCommands";
+  await bot.handleUpdate(command(OWNER, "/on"));
+  assert.equal(sent.length, 1);
+  failing = undefined;
+  await bot.handleUpdate(command(OWNER, "/on"));
+  assert.equal(called("setMyCommands").length, 2);
+});
+
+test("/status 显示连接状态，并用查到的权限更新记录", async () => {
+  const connectionLine = async () => {
+    await bot.handleUpdate(command(OWNER, "/status"));
+    return sent.at(-1)!.text.split("\n")[1];
+  };
+  assert.match(await connectionLine(), /none seen yet/);
+  await bot.handleUpdate(message(chat, chat, "你好")); // 升级前就连着的，收到消息后也能认出来
+  assert.equal(await connectionLine(), "Connection: connected");
+  live = () => ({ rights: {} });
+  assert.match(await connectionLine(), /not allowed to reply/);
+  await bot.handleUpdate(message(chat, chat, "在吗"));
+  assert.equal(aiCalls, 1); // 没有权限就不再调用 AI
+  live = () => new Error("offline");
+  assert.match(await connectionLine(), /not allowed to reply/); // 问不到时用上次的记录
+  live = () => ({ is_enabled: false });
+  assert.match(await connectionLine(), /not connected/);
+  live = () => ({});
+  assert.equal(await connectionLine(), "Connection: connected");
+});
+
+test("旧连接断开的通知来得晚，不会盖掉新连接", async () => {
+  const event = (id: string, enabled: boolean) =>
+    ({ update_id: seq++, business_connection: { ...connection(id, OWNER), is_enabled: enabled } }) as any;
+  await bot.handleUpdate(event("new", true));
+  await bot.handleUpdate(event("old", false));
+  assert.equal(await store.get(`ownerconn:${OWNER}`), "new");
 });

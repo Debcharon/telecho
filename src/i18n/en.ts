@@ -1,17 +1,42 @@
 import type { Messages } from "./types.js";
 
 export const en: Messages = {
+  commands: {
+    status: "Show the current state",
+    off: "Pause all auto-replies, e.g. /off 2h",
+    on: "Resume auto-replies",
+    lang: "Choose my language",
+    help: "List the commands",
+    start: "How to connect me to your account",
+  },
+  start: (botName) =>
+    `Hi! While you are away, I answer your private chats with AI.\n\nTo connect me (needs Telegram Premium):\n1. On your phone, open Settings → Telegram Business → Chatbots.\n2. Enter ${botName}, choose which chats I may handle and allow me to reply to messages.\n3. I will confirm the connection here.\n\nSend /help to see all commands.`,
+  help: (commands) =>
+    `${commands}\n\n/off accepts a duration, after which auto-replies resume by themselves: /off 30m, /off 2h, /off 1d. When you reply in a chat yourself, I pause in that chat only.`,
   connected: (provider) =>
     `Connected ✅ I will now use ${provider} to answer your private chats.\n\nSend /off here to pause all auto-replies, /on to resume, or /status to check the current state.`,
   disconnected: "Disconnected. Auto-replies have stopped.",
   noReplyRight:
     "Connected, but I am not allowed to reply to messages. Turn this on in Settings → Telegram Business → Chatbots.",
   off: "All auto-replies are paused. Send /on to resume.",
+  offUntil: (time) => `All auto-replies are paused until ${time}. Send /on to resume earlier.`,
+  offInvalid:
+    "I did not understand that duration, so nothing has changed. Examples: /off 30m, /off 2h, /off 1d (365d at most). Send just /off to pause until you send /on.",
   on: "Auto-replies are on.",
   yourId: (id) => `Your Telegram ID: ${id}\nIf you own this bot, set OWNER_ID to this number and restart.`,
+  chooseLang: "Which language should I use with you? This does not affect replies to other people.",
+  followTelegram: "Same as Telegram",
   status: (s) =>
     [
-      `Auto-reply: ${s.off ? "paused" : "on"}`,
+      `Auto-reply: ${typeof s.off === "string" ? `paused until ${s.off}` : s.off ? "paused" : "on"}`,
+      `Connection: ${
+        {
+          ok: "connected",
+          noReplyRight: "connected, but I am not allowed to reply to messages",
+          disconnected: "not connected, send /start for the steps",
+          unknown: "none seen yet, send /start for the steps",
+        }[s.connection]
+      }`,
       `AI: ${s.model}`,
       `Thinking level: ${s.thinking ?? "default"}`,
       `Web search: ${s.search ? "on" : "off"}`,
