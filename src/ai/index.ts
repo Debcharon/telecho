@@ -38,6 +38,19 @@ export function searchEnabled(): boolean {
 
 export class AITimeoutError extends Error {}
 
+/** 给主人看的出错原因。不带原始错误信息，里面可能有 key 或聊天内容 */
+export function describeError(err: unknown): string {
+  // 用设定的总时长，不用实际剩余时间：提醒按文字去重，每次都要一样
+  if (err instanceof AITimeoutError) return `AI 超过 ${config.aiTimeoutSeconds} 秒没有完成`;
+  const status = (err as { status?: unknown } | undefined)?.status;
+  if (typeof status !== "number") return "没有连上 AI，或配置有误";
+  if (status === 401 || status === 403) return `API key 无效或没有权限（${status}）`;
+  if (status === 402 || status === 429) return `额度用完或请求太频繁（${status}）`;
+  if (status === 404) return "找不到模型或接口地址（404）";
+  if (status >= 500) return `AI 服务暂时出错（${status}）`;
+  return `AI 拒绝了请求，请检查 API key、模型名和 THINKING_LEVEL（${status}）`;
+}
+
 /** 限时执行。SDK 重试前的等待不一定响应 signal，所以超时后直接放弃，不等它结束 */
 async function withTimeout<T>(ms: number, run: (signal?: AbortSignal) => Promise<T>): Promise<T> {
   if (ms <= 0) return run();

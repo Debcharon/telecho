@@ -2,7 +2,7 @@ import { sequentialize } from "@grammyjs/runner";
 import { Bot, type Context } from "grammy";
 import type { BusinessConnection, Message, MessageEntity } from "grammy/types";
 import { config, THINKING_LEVELS } from "./config.js";
-import { generateReply, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
+import { describeError, generateReply, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
 import { store } from "./store/index.js";
 
 const HOUR = 60 * 60;
@@ -24,6 +24,7 @@ const keys = {
   globalOff: (ownerId: number) => `off:${ownerId}`,
   replyTimes: (connId: string, chatId: number) => `rate:${connId}:${chatId}`,
   ownerReply: (connId: string, chatId: number) => `ownerreply:${connId}:${chatId}`,
+  notice: (ownerId: number, kind: string) => `notice:${ownerId}:${kind}`,
   update: (id: number) => `upd:${id}`,
 };
 
@@ -118,6 +119,16 @@ async function takeReplySlot(connId: string, chatId: number): Promise<boolean> {
   return true;
 }
 
+/** 私聊提醒主人；同样的提醒一小时最多发一次 */
+async function notifyOwner(ctx: Context, conn: ConnInfo, text: string, kind = text) {
+  try {
+    if (await store.setIfAbsent(keys.notice(conn.ownerId, kind), HOUR))
+      await ctx.api.sendMessage(conn.ownerChatId, text);
+  } catch (err) {
+    console.error("[bot] 提醒主人失败", err);
+  }
+}
+
 /**
  * 同一聊天里对方的消息按顺序处理；主人的消息单独排队，
  * 这样 AI 还在生成时主人的回复也能立刻生效。
@@ -204,6 +215,13 @@ export function createBot(token = config.botToken) {
 
     if (!(await takeReplySlot(connId, chatId))) {
       console.warn(`[bot] 聊天 ${chatId} 一小时内已回复 ${config.maxRepliesPerHour} 次，暂不回复`);
+      const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ") || chatId;
+      await notifyOwner(
+        ctx,
+        conn,
+        `⚠️ 和「${name}」的聊天一小时内已自动回复 ${config.maxRepliesPerHour} 次，先暂停回复。上限可用 MAX_REPLIES_PER_HOUR 调整。`,
+        `rate:${chatId}`,
+      );
       return;
     }
 
@@ -218,9 +236,15 @@ export function createBot(token = config.botToken) {
       });
     } catch (err) {
       console.error("[ai] 生成失败", err);
+      await notifyOwner(ctx, conn, `⚠️ 自动回复失败：${describeError(err)}。\n详情见服务器日志，同样的问题一小时内只提醒一次。`);
       return; // 出错就不回，避免发出奇怪的内容
     }
-    if (!reply.text) return;
+    if (!reply.text) {
+      console.warn("[ai] 回复为空，没有发出");
+      if (reply.truncated)
+        await notifyOwner(ctx, conn, "⚠️ 自动回复为空：输出上限被思考用完了。请调大 MAX_REPLY_TOKENS，或把 THINKING_LEVEL 设为 low。");
+      return;
+    }
     if (isStale(msg)) return; // 等得太久，现在回复已经不合适
     // 生成要花几秒，期间主人可能已经亲自回复或发了 /off
     if (await ownerBlocks(connId, conn.ownerId, msg)) return;

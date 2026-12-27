@@ -9,14 +9,16 @@ const STRANGER = 666;
 
 let onGenerate: (userText: string) => Promise<void> | void = () => {};
 let aiCalls = 0;
+let aiStatus = 200;
+let aiChoice: unknown;
 const ai = http.createServer((req, res) => {
   let body = "";
   req.on("data", (d) => (body += d));
   req.on("end", async () => {
     aiCalls++;
     await onGenerate(JSON.parse(body).messages.at(-1).content);
-    res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: "AI回复" } }] }));
+    res.writeHead(aiStatus, { "content-type": "application/json" });
+    res.end(JSON.stringify(aiStatus === 200 ? { choices: [aiChoice] } : { error: { message: "secret detail" } }));
   });
 });
 await new Promise<void>((r) => ai.listen(0, "127.0.0.1", r));
@@ -105,6 +107,8 @@ async function history() {
 beforeEach(async () => {
   sent = [];
   aiCalls = 0;
+  aiStatus = 200;
+  aiChoice = { finish_reason: "stop", message: { role: "assistant", content: "AI回复" } };
   onGenerate = () => {};
   chat++; // 每个测试用新的聊天，互不影响
   config.ownerIds = [String(OWNER)];
@@ -214,6 +218,9 @@ test("每小时回复次数到上限后不再调用 AI，一小时后恢复；�
   config.maxRepliesPerHour = 2;
   for (const text of ["1", "2", "3"]) await bot.handleUpdate(message(chat, chat, text));
   assert.equal(aiCalls, 2);
+  assert.deepEqual(sent.map((s) => s.chat), [chat, chat, OWNER]);
+  await bot.handleUpdate(message(chat, chat, "3"));
+  assert.equal(sent.length, 3); // 不重复提醒
   assert.equal((await history()).at(-1), "user:3"); // 仍记入上下文
 
   const other = chat + 500_000;
@@ -223,6 +230,26 @@ test("每小时回复次数到上限后不再调用 AI，一小时后恢复；�
   t.mock.timers.tick(3600_000 + 1);
   await bot.handleUpdate(message(chat, chat, "4"));
   assert.equal(aiCalls, 4);
+});
+
+test("AI 出错时只私聊提醒主人，同样的错误不重复提醒，也不带原始错误信息", async () => {
+  aiStatus = 401;
+  await bot.handleUpdate(message(chat, chat, "你好"));
+  await bot.handleUpdate(message(chat, chat, "在吗"));
+  assert.deepEqual(sent.map((s) => s.chat), [OWNER]);
+  assert.match(sent[0].text, /API key 无效/);
+  assert.doesNotMatch(sent[0].text, /secret detail/);
+
+  aiStatus = 404;
+  await bot.handleUpdate(message(chat, chat, "在吗"));
+  assert.match(sent[1].text, /找不到模型/);
+});
+
+test("输出上限被思考用完、回复为空时提醒主人", async () => {
+  aiChoice = { finish_reason: "length", message: { role: "assistant", content: "" } };
+  await bot.handleUpdate(message(chat, chat, "你好"));
+  assert.deepEqual(sent.map((s) => s.chat), [OWNER]);
+  assert.match(sent[0].text, /MAX_REPLY_TOKENS/);
 });
 
 test("对方是机器人时不回复", async () => {

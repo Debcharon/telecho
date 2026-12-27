@@ -34,7 +34,7 @@ Object.assign(process.env, {
   ANTHROPIC_API_KEY: "test",
   ANTHROPIC_BASE_URL: base,
 });
-const { AITimeoutError, generateReply } = await import("../src/ai/index.js");
+const { AITimeoutError, describeError, generateReply } = await import("../src/ai/index.js");
 const { GeminiProvider } = await import("../src/ai/gemini.js");
 const { ClaudeProvider } = await import("../src/ai/claude.js");
 const { OpenAIProvider } = await import("../src/ai/openai.js");
@@ -130,6 +130,14 @@ test("AI 一直不响应时按时放弃", async () => {
     await assert.rejects(generateReply(input), AITimeoutError);
   }
   assert.equal(requests.length, 2); // 超时后不再重试
+});
+
+test("搜索和普通回复都超时，提醒里写的是设定的总时长", async () => {
+  config.aiTimeoutSeconds = 0.3;
+  config.webSearch = true;
+  respond = () => undefined;
+  const err = await generateReply(input).catch((e) => e);
+  assert.equal(describeError(err), "AI 超过 0.3 秒没有完成");
 });
 
 test("搜索超时后仍有时间退回普通回复", async () => {
