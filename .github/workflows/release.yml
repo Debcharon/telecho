@@ -129,7 +129,7 @@ jobs:
           name="telecho_${TAG}"
           mkdir -p dist "$name"
           cp -r src api scripts deploy package.json package-lock.json tsconfig.json vercel.json \
-            Dockerfile docker-compose.yml .dockerignore .env.example README.md CHANGELOG.md "$name/"
+            Dockerfile docker-compose.yml .dockerignore .env.example README.md README_CN.md LICENSE CHANGELOG.md "$name/"
           tar -czf "dist/$name.tar.gz" "$name"
           (cd dist && sha256sum "$name.tar.gz" > checksums.txt)
       - name: Attach assets to the GitHub Release
