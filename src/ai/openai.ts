@@ -33,12 +33,18 @@ export class OpenAIProvider implements AIProvider {
     const res = await this.client.chat.completions.create({
       model: this.model,
       max_completion_tokens: maxTokens,
+      reasoning_effort: config.thinkingLevel,
       messages: [
         { role: "system", content: system },
         ...normalizeHistory(history).map((t) => ({ role: t.role, content: t.text })),
       ],
     });
-    return { text: (res.choices[0]?.message?.content ?? "").trim(), sources: [] };
+    const choice = res.choices[0];
+    return {
+      text: (choice?.message?.content ?? "").trim(),
+      sources: [],
+      ...(choice?.finish_reason === "length" && { truncated: true }),
+    };
   }
 
   /** 普通模型的联网搜索只在 Responses API 里提供 */
@@ -48,6 +54,7 @@ export class OpenAIProvider implements AIProvider {
       instructions: system,
       input: normalizeHistory(history).map((t) => ({ role: t.role, content: t.text })),
       max_output_tokens: maxTokens,
+      reasoning: config.thinkingLevel && { effort: config.thinkingLevel },
       max_tool_calls: MAX_SEARCHES,
       tools: [{ type: "web_search", user_location: { type: "approximate", timezone: config.timeZone } }],
       store: false, // 不在 OpenAI 保存聊天内容
@@ -61,6 +68,10 @@ export class OpenAIProvider implements AIProvider {
               : c.annotations.flatMap((a) => (a.type === "url_citation" ? [a.url] : [])),
           ),
     );
-    return { text: stripLinks(res.output_text).trim(), sources: toSources(urls) };
+    return {
+      text: stripLinks(res.output_text).trim(),
+      sources: toSources(urls),
+      ...(res.incomplete_details?.reason === "max_output_tokens" && { truncated: true }),
+    };
   }
 }

@@ -1,7 +1,7 @@
 import { sequentialize } from "@grammyjs/runner";
 import { Bot, type Context } from "grammy";
 import type { BusinessConnection, Message, MessageEntity } from "grammy/types";
-import { config } from "./config.js";
+import { config, THINKING_LEVELS } from "./config.js";
 import { generateReply, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
 import { store } from "./store/index.js";
 
@@ -125,6 +125,8 @@ export function createBot(token = config.botToken) {
   if (!token) throw new Error("缺少 BOT_TOKEN");
   const badId = config.ownerIds.find((id) => !/^\d+$/.test(id));
   if (badId) throw new Error(`OWNER_ID 必须是数字 ID，不能是用户名：${badId}`);
+  if (config.thinkingLevel && !THINKING_LEVELS.includes(config.thinkingLevel))
+    throw new Error(`THINKING_LEVEL 只能是 ${THINKING_LEVELS.join(" / ")} 或留空：${config.thinkingLevel}`);
   if (!config.ownerIds.length)
     console.warn("[bot] 没有设置 OWNER_ID，不会自动回复任何消息。给机器人发 /start 可以查到你的 ID。");
   const bot = new Bot(token, process.env.BOT_INFO ? { botInfo: JSON.parse(process.env.BOT_INFO) } : undefined);

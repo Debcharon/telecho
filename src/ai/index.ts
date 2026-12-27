@@ -48,11 +48,20 @@ export async function generateReply(input: GenerateInput): Promise<GenerateResul
         maxTokens: Math.max(input.maxTokens, 2048),
         search: true,
       });
-      if (result.text) return result;
+      if (result.text) return checkLimit(result);
       console.warn("[ai] 联网搜索没有返回文字，改用普通回复");
     } catch (err) {
       console.error("[ai] 联网搜索失败，改用普通回复", err);
     }
   }
-  return provider.generate(input);
+  return checkLimit(await provider.generate(input));
+}
+
+/** 达到输出上限时记日志，否则只会看到半句话或没有回复，不知道原因 */
+function checkLimit(result: GenerateResult): GenerateResult {
+  if (result.truncated)
+    console.warn(
+      `[ai] 达到输出上限，回复${result.text ? "被截断" : "为空"}。请调大 MAX_REPLY_TOKENS，或把 THINKING_LEVEL 设为 low`,
+    );
+  return result;
 }

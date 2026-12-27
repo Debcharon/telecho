@@ -1,5 +1,8 @@
-import { GoogleGenAI } from "@google/genai";
+import { FinishReason, GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { config } from "../config.js";
 import { normalizeHistory, type AIProvider, type GenerateInput, type GenerateResult } from "./types.js";
+
+const LEVELS = { low: ThinkingLevel.LOW, medium: ThinkingLevel.MEDIUM, high: ThinkingLevel.HIGH };
 
 export class GeminiProvider implements AIProvider {
   readonly name = "gemini";
@@ -20,6 +23,7 @@ export class GeminiProvider implements AIProvider {
       config: {
         systemInstruction: system,
         maxOutputTokens: maxTokens,
+        thinkingConfig: config.thinkingLevel && { thinkingLevel: LEVELS[config.thinkingLevel] },
         tools: search ? [{ googleSearch: {} }] : undefined,
       },
     });
@@ -33,6 +37,10 @@ export class GeminiProvider implements AIProvider {
       title: `Google：${q}`,
       url: `https://www.google.com/search?q=${encodeURIComponent(q)}`,
     }));
-    return { text: (res.text ?? "").trim(), sources: [...pages, ...suggestions] };
+    return {
+      text: (res.text ?? "").trim(),
+      sources: [...pages, ...suggestions],
+      ...(res.candidates?.[0]?.finishReason === FinishReason.MAX_TOKENS && { truncated: true }),
+    };
   }
 }
