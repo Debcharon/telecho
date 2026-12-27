@@ -18,12 +18,13 @@ export class ClaudeProvider implements AIProvider {
     this.client = new Anthropic({ apiKey });
   }
 
-  async generate({ system, history, maxTokens, search }: GenerateInput): Promise<GenerateResult> {
+  async generate({ system, history, maxTokens, search, signal }: GenerateInput): Promise<GenerateResult> {
     const messages: Anthropic.MessageParam[] = normalizeHistory(history).map((t) => ({
       role: t.role,
       content: t.text,
     }));
     const content: Anthropic.ContentBlock[] = [];
+    let truncated = false;
     // 搜索较久时 API 会先返回 pause_turn，把内容原样发回去就能继续
     for (let i = 0; i < 3; i++) {
       const res = await this.client.messages.create({
@@ -31,6 +32,7 @@ export class ClaudeProvider implements AIProvider {
         max_tokens: maxTokens,
         system,
         messages,
+        output_config: config.thinkingLevel && { effort: config.thinkingLevel },
         tools: search
           ? [
               {
@@ -41,8 +43,9 @@ export class ClaudeProvider implements AIProvider {
               },
             ]
           : undefined,
-      });
+      }, { signal });
       content.push(...res.content);
+      truncated = res.stop_reason === "max_tokens";
       if (res.stop_reason !== "pause_turn") break;
       messages.push({ role: "assistant", content: res.content });
     }
@@ -57,6 +60,6 @@ export class ClaudeProvider implements AIProvider {
       .flat()
       .flatMap((b) => (b.citations ?? []).flatMap((c) => (c.type === "web_search_result_location" ? [c.url] : [])));
     const text = kept.map((s) => s.map((b) => b.text).join("").trim()).filter(Boolean).join("\n");
-    return { text, sources: toSources(urls) };
+    return { text, sources: toSources(urls), ...(truncated && { truncated }) };
   }
 }

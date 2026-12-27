@@ -9,6 +9,7 @@ export interface GenerateInput {
   history: ChatTurn[]; // 按时间顺序，最后一条是对方的新消息
   maxTokens: number;
   search?: boolean; // 允许联网搜索
+  signal?: AbortSignal; // 超时后取消请求
 }
 
 /** 联网搜索引用的网页 */
@@ -20,6 +21,7 @@ export interface Source {
 export interface GenerateResult {
   text: string;
   sources: Source[]; // 没有搜索时为空
+  truncated?: true; // 达到输出上限，回复不完整（可能为空）
 }
 
 /** 每条回复最多搜索几次（Gemini 不支持限制次数） */

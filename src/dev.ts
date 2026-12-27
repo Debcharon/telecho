@@ -3,8 +3,9 @@
 import { run } from "@grammyjs/runner";
 import { createBot } from "./bot.js";
 import { ALLOWED_UPDATES } from "./updates.js";
-import { config } from "./config.js";
+import { modelLabel } from "./ai/index.js";
 import { initStore } from "./store/index.js";
+import { appVersion } from "./version.js";
 
 await initStore(); // 数据库连不上就直接报错退出
 const bot = createBot();
@@ -12,7 +13,7 @@ const bot = createBot();
 // 如果之前设置过 webhook，长轮询会冲突，先删掉
 await bot.api.deleteWebhook();
 
-console.log(`机器人已启动（长轮询），AI = ${config.provider}`);
+console.log(`机器人已启动（长轮询），AI = ${modelLabel()}，版本 ${appVersion()}`);
 // 并发处理：一个聊天在等 AI 时，不影响其他聊天，也不影响你亲自接管
 const runner = run(bot, { runner: { fetch: { allowed_updates: [...ALLOWED_UPDATES] } } });
 

@@ -2,11 +2,13 @@ import { sequentialize } from "@grammyjs/runner";
 import { Bot, type Context } from "grammy";
 import { hideToken } from "./redact.js";
 import type { BusinessConnection, Message, MessageEntity } from "grammy/types";
-import { config } from "./config.js";
-import { generateReply, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
+import { config, THINKING_LEVELS } from "./config.js";
+import { describeError, generateReply, modelLabel, searchEnabled, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
 import { store } from "./store/index.js";
+import { appVersion } from "./version.js";
 
-const DAY = 24 * 60 * 60;
+const HOUR = 60 * 60;
+const DAY = 24 * HOUR;
 
 interface ConnInfo {
   ownerId: number;
@@ -22,7 +24,9 @@ const keys = {
   history: (connId: string, chatId: number) => `hist:${connId}:${chatId}`,
   pause: (connId: string, chatId: number) => `pause:${connId}:${chatId}`,
   globalOff: (ownerId: number) => `off:${ownerId}`,
+  replySlot: (connId: string, chatId: number, slot: number) => `rate:${connId}:${chatId}:${slot}`,
   ownerReply: (connId: string, chatId: number) => `ownerreply:${connId}:${chatId}`,
+  notice: (ownerId: number, kind: string) => `notice:${ownerId}:${kind}`,
   update: (id: number) => `upd:${id}`,
 };
 
@@ -107,6 +111,27 @@ async function ownerBlocks(connId: string, ownerId: number, msg: Message): Promi
 }
 
 /**
+ * 这个聊天一小时内的回复次数还没到上限时，占一个名额并返回 true。
+ * 每个名额是一个一小时后过期的 key，用 setIfAbsent 抢占：Vercel 多个实例同时处理也不会超额。
+ */
+async function takeReplySlot(connId: string, chatId: number): Promise<boolean> {
+  if (config.maxRepliesPerHour <= 0) return true;
+  for (let slot = 0; slot < config.maxRepliesPerHour; slot++)
+    if (await store.setIfAbsent(keys.replySlot(connId, chatId, slot), HOUR)) return true;
+  return false;
+}
+
+/** 私聊提醒主人；同样的提醒一小时最多发一次 */
+async function notifyOwner(ctx: Context, conn: ConnInfo, text: string, kind = text) {
+  try {
+    if (await store.setIfAbsent(keys.notice(conn.ownerId, kind), HOUR))
+      await ctx.api.sendMessage(conn.ownerChatId, text);
+  } catch (err) {
+    console.error("[bot] 提醒主人失败", err);
+  }
+}
+
+/**
  * 同一聊天里对方的消息按顺序处理；主人的消息单独排队，
  * 这样 AI 还在生成时主人的回复也能立刻生效。
  */
@@ -126,6 +151,8 @@ export function createBot(token = config.botToken) {
   if (!token) throw new Error("缺少 BOT_TOKEN");
   const badId = config.ownerIds.find((id) => !/^\d+$/.test(id));
   if (badId) throw new Error(`OWNER_ID 必须是数字 ID，不能是用户名：${badId}`);
+  if (config.thinkingLevel && !THINKING_LEVELS.includes(config.thinkingLevel))
+    throw new Error(`THINKING_LEVEL 只能是 ${THINKING_LEVELS.join(" / ")} 或留空：${config.thinkingLevel}`);
   if (!config.ownerIds.length)
     console.warn("[bot] 没有设置 OWNER_ID，不会自动回复任何消息。给机器人发 /start 可以查到你的 ID。");
   const bot = new Bot(token, process.env.BOT_INFO ? { botInfo: JSON.parse(process.env.BOT_INFO) } : undefined);
@@ -178,6 +205,9 @@ export function createBot(token = config.botToken) {
       return;
     }
 
+    // 对方是机器人时不回复，避免两个机器人无限对聊
+    if (msg.from?.is_bot) return;
+
     if (!text) return;
     const history = await appendHistory(connId, chatId, { role: "user", text }, msg.message_id);
 
@@ -185,6 +215,18 @@ export function createBot(token = config.botToken) {
     if (isExcluded(msg.chat)) return;
     if (isStale(msg)) return;
     if (await ownerBlocks(connId, conn.ownerId, msg)) return;
+
+    if (!(await takeReplySlot(connId, chatId))) {
+      console.warn(`[bot] 聊天 ${chatId} 一小时内已回复 ${config.maxRepliesPerHour} 次，暂不回复`);
+      const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ") || chatId;
+      await notifyOwner(
+        ctx,
+        conn,
+        `⚠️ 和「${name}」的聊天一小时内已自动回复 ${config.maxRepliesPerHour} 次，先暂停回复。上限可用 MAX_REPLIES_PER_HOUR 调整。`,
+        `rate:${chatId}`,
+      );
+      return;
+    }
 
     await ctx.replyWithChatAction("typing").catch(() => {});
 
@@ -197,9 +239,16 @@ export function createBot(token = config.botToken) {
       });
     } catch (err) {
       console.error("[ai] 生成失败", err);
+      await notifyOwner(ctx, conn, `⚠️ 自动回复失败：${describeError(err)}。\n详情见服务器日志，同样的问题一小时内只提醒一次。`);
       return; // 出错就不回，避免发出奇怪的内容
     }
-    if (!reply.text) return;
+    if (!reply.text) {
+      console.warn("[ai] 回复为空，没有发出");
+      if (reply.truncated)
+        await notifyOwner(ctx, conn, "⚠️ 自动回复为空：输出上限被思考用完了。请调大 MAX_REPLY_TOKENS，或把 THINKING_LEVEL 设为 low。");
+      return;
+    }
+    if (isStale(msg)) return; // 等得太久，现在回复已经不合适
     // 生成要花几秒，期间主人可能已经亲自回复或发了 /off
     if (await ownerBlocks(connId, conn.ownerId, msg)) return;
 
@@ -229,9 +278,12 @@ export function createBot(token = config.botToken) {
     if (!isOwner(ctx.from?.id)) return;
     const off = await store.get(keys.globalOff(ctx.from!.id));
     await ctx.reply(
-      `自动回复：${off ? "已暂停" : "开启中"}\nAI：${config.provider}\n` +
+      `自动回复：${off ? "已暂停" : "开启中"}\nAI：${modelLabel()}\n` +
+        `思考强度：${config.thinkingLevel ?? "默认"}\n` +
+        `联网搜索：${searchEnabled() ? "开启" : "关闭"}\n` +
         `排除名单：${config.excludeChats.join(", ") || "无"}\n` +
-        `手动回复后暂停：${config.ownerTakeoverMinutes} 分钟`,
+        `手动回复后暂停：${config.ownerTakeoverMinutes} 分钟\n` +
+        `版本：${appVersion()}`,
     );
   });
 

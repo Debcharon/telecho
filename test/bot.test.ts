@@ -9,14 +9,16 @@ const STRANGER = 666;
 
 let onGenerate: (userText: string) => Promise<void> | void = () => {};
 let aiCalls = 0;
+let aiStatus = 200;
+let aiChoice: unknown;
 const ai = http.createServer((req, res) => {
   let body = "";
   req.on("data", (d) => (body += d));
   req.on("end", async () => {
     aiCalls++;
     await onGenerate(JSON.parse(body).messages.at(-1).content);
-    res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: "AI回复" } }] }));
+    res.writeHead(aiStatus, { "content-type": "application/json" });
+    res.end(JSON.stringify(aiStatus === 200 ? { choices: [aiChoice] } : { error: { message: "secret detail" } }));
   });
 });
 await new Promise<void>((r) => ai.listen(0, "127.0.0.1", r));
@@ -43,17 +45,22 @@ Object.assign(process.env, {
 const { createBot } = await import("../src/bot.js");
 const { config } = await import("../src/config.js");
 const { store } = await import("../src/store/index.js");
+const { appVersion } = await import("../src/version.js");
 
 let sent: { chat: number; text: string }[] = [];
-const bot = createBot();
-bot.api.config.use(async (_prev, method, payload: any) => {
-  if (method === "getBusinessConnection") {
-    const ownerId = payload.business_connection_id === "stranger" ? STRANGER : OWNER;
-    return { ok: true, result: connection(payload.business_connection_id, ownerId) } as any;
-  }
-  if (method === "sendMessage") sent.push({ chat: payload.chat_id, text: payload.text });
-  return { ok: true, result: true } as any;
-});
+const newBot = () => {
+  const b = createBot();
+  b.api.config.use(async (_prev, method, payload: any) => {
+    if (method === "getBusinessConnection") {
+      const ownerId = payload.business_connection_id === "stranger" ? STRANGER : OWNER;
+      return { ok: true, result: connection(payload.business_connection_id, ownerId) } as any;
+    }
+    if (method === "sendMessage") sent.push({ chat: payload.chat_id, text: payload.text });
+    return { ok: true, result: true } as any;
+  });
+  return b;
+};
+const bot = newBot();
 
 let seq = 1;
 let chat = 1000;
@@ -69,7 +76,7 @@ function connection(id: string, ownerId: number) {
     rights: { can_reply: true },
   };
 }
-function message(chatId: number, from: number, text: string, opts: { conn?: string; date?: number } = {}) {
+function message(chatId: number, from: number, text: string, opts: { conn?: string; date?: number; bot?: boolean } = {}) {
   return {
     update_id: seq++,
     business_message: {
@@ -77,7 +84,7 @@ function message(chatId: number, from: number, text: string, opts: { conn?: stri
       date: opts.date ?? nowSec(),
       business_connection_id: opts.conn ?? "mine",
       chat: { id: chatId, type: "private", first_name: "c" },
-      from: { id: from, is_bot: false, first_name: "c" },
+      from: { id: from, is_bot: opts.bot ?? false, first_name: "c" },
       text,
     },
   } as any;
@@ -105,10 +112,13 @@ async function history() {
 beforeEach(async () => {
   sent = [];
   aiCalls = 0;
+  aiStatus = 200;
+  aiChoice = { finish_reason: "stop", message: { role: "assistant", content: "AI回复" } };
   onGenerate = () => {};
   chat++; // 每个测试用新的聊天，互不影响
   config.ownerIds = [String(OWNER)];
   config.ownerTakeoverMinutes = 30;
+  config.maxRepliesPerHour = 30;
   await store.del(`off:${OWNER}`);
 });
 
@@ -146,6 +156,21 @@ test("存储里没有连接记录时 /off 和 /on 依然有效", async () => {
   await bot.handleUpdate(command(OWNER, "/on"));
   await bot.handleUpdate(message(chat, chat, "在吗"));
   assert.equal(aiCalls, 1);
+});
+
+test("/status 显示模型和版本，只对主人可见", async () => {
+  await bot.handleUpdate(command(STRANGER, "/status"));
+  assert.equal(sent.length, 0);
+  await bot.handleUpdate(command(OWNER, "/status"));
+  assert.ok(sent[0].text.includes(`AI：openai（${config.openai.model}）`));
+  assert.match(sent[0].text, /版本：\d+\.\d+\.\d+/);
+});
+
+test("latest 镜像的版本带上短提交号", () => {
+  const version = appVersion("dev");
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert.equal(appVersion(version), version);
+  assert.equal(appVersion("main-62b3287aaaabbbbccccddddeeeeffff000011112"), `${version}（main-62b3287）`);
 });
 
 test("陌生人不能用 /off 关闭机器人", async () => {
@@ -196,6 +221,75 @@ test("旧消息只记入上下文，不回复", async () => {
   await bot.handleUpdate(message(chat, chat, "很久以前", { date: nowSec() - 20 * 3600 }));
   assert.equal(aiCalls, 0);
   assert.deepEqual(await store.get(`hist:mine:${chat}`), [{ role: "user", text: "很久以前" }]);
+});
+
+test("生成太久、消息已过期时不再发出", async () => {
+  const incoming = message(chat, chat, "问题");
+  onGenerate = () => {
+    incoming.business_message.date -= 20 * 60;
+  };
+  await bot.handleUpdate(incoming);
+  assert.equal(aiCalls, 1);
+  assert.deepEqual(sent, []);
+});
+
+test("每小时回复次数到上限后不再调用 AI，一小时后恢复；聊天之间互不影响", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  config.maxRepliesPerHour = 2;
+  for (const text of ["1", "2", "3"]) await bot.handleUpdate(message(chat, chat, text));
+  assert.equal(aiCalls, 2);
+  assert.deepEqual(sent.map((s) => s.chat), [chat, chat, OWNER]);
+  await bot.handleUpdate(message(chat, chat, "3"));
+  assert.equal(sent.length, 3); // 不重复提醒
+  assert.equal((await history()).at(-1), "user:3"); // 仍记入上下文
+
+  const other = chat + 500_000;
+  await bot.handleUpdate(message(other, other, "你好"));
+  assert.equal(aiCalls, 3);
+
+  t.mock.timers.tick(3600_000 + 1);
+  await bot.handleUpdate(message(chat, chat, "4"));
+  assert.equal(aiCalls, 4);
+});
+
+test("多个实例同时处理同一个聊天时，也不会超过每小时上限", async (t) => {
+  // 数据库有网络延迟，两个实例可能都读到更新前的数据
+  const get = store.get;
+  t.mock.method(store, "get", async (key: string) => {
+    const v = await get(key);
+    // 聊天记录在同一进程内会排队，给它加延迟会让两个“实例”错开，测不出竞争
+    if (!key.startsWith("hist:")) await new Promise((r) => setTimeout(r, 20));
+    return v;
+  });
+  config.maxRepliesPerHour = 1;
+  await Promise.all(["1", "2"].map((text) => newBot().handleUpdate(message(chat, chat, text))));
+  assert.equal(aiCalls, 1);
+});
+
+test("AI 出错时只私聊提醒主人，同样的错误不重复提醒，也不带原始错误信息", async () => {
+  aiStatus = 401;
+  await bot.handleUpdate(message(chat, chat, "你好"));
+  await bot.handleUpdate(message(chat, chat, "在吗"));
+  assert.deepEqual(sent.map((s) => s.chat), [OWNER]);
+  assert.match(sent[0].text, /API key 无效/);
+  assert.doesNotMatch(sent[0].text, /secret detail/);
+
+  aiStatus = 404;
+  await bot.handleUpdate(message(chat, chat, "在吗"));
+  assert.match(sent[1].text, /找不到模型/);
+});
+
+test("输出上限被思考用完、回复为空时提醒主人", async () => {
+  aiChoice = { finish_reason: "length", message: { role: "assistant", content: "" } };
+  await bot.handleUpdate(message(chat, chat, "你好"));
+  assert.deepEqual(sent.map((s) => s.chat), [OWNER]);
+  assert.match(sent[0].text, /MAX_REPLY_TOKENS/);
+});
+
+test("对方是机器人时不回复", async () => {
+  await bot.handleUpdate(message(chat, chat, "你好", { bot: true }));
+  assert.equal(aiCalls, 0);
+  assert.deepEqual(sent, []);
 });
 
 test("一个聊天在等 AI 时不影响其他聊天；同一聊天按顺序处理", async () => {

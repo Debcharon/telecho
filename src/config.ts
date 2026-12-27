@@ -18,6 +18,9 @@ function num(name: string, fallback: number): number {
 
 export type ProviderName = "gemini" | "openai" | "claude";
 
+export const THINKING_LEVELS = ["low", "medium", "high"] as const;
+export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
+
 const DEFAULT_PERSONA = `你在代替 Telegram 账号的主人回复私聊消息。
 - 用主人的口吻说话，简短、自然、口语化，像真人在手机上打字。
 - 对方用什么语言，你就用什么语言回复。
@@ -47,6 +50,9 @@ export const config = {
     model: env("CLAUDE_MODEL", "claude-haiku-5-5"),
   },
 
+  // 思考强度，三家通用；留空 = 不传参数，用模型自己的默认值（有些模型不支持调整）
+  thinkingLevel: (env("THINKING_LEVEL").toLowerCase() || undefined) as ThinkingLevel | undefined,
+
   // 允许 AI 联网搜索（搜索要另外计费）；开启后只在需要时搜索，回复末尾附来源链接
   webSearch: ["on", "true", "1"].includes(env("WEB_SEARCH").toLowerCase()),
   timeZone: env("TZ_DISPLAY", "Asia/Shanghai") || "Asia/Shanghai",
@@ -55,7 +61,10 @@ export const config = {
   persona: env("PERSONA_PROMPT") || DEFAULT_PERSONA,
   // 发给 AI 的最近消息条数
   historyLimit: num("HISTORY_LIMIT", 20),
-  maxReplyTokens: num("MAX_REPLY_TOKENS", 500),
+  // 思考也占用这个上限，太小会导致回复被截断甚至为空
+  maxReplyTokens: num("MAX_REPLY_TOKENS", 2048),
+  // 一次回复最多等 AI 多少秒，包括搜索和重试（0 = 不限制）
+  aiTimeoutSeconds: num("AI_TIMEOUT_SECONDS", 45),
 
   // 不自动回复的聊天：填数字 chat id 或 @用户名，逗号分隔
   excludeChats: list("EXCLUDE_CHATS"),
@@ -63,6 +72,8 @@ export const config = {
   onlyChats: list("ONLY_CHATS"),
   // 你自己在某个聊天里手动回复后，机器人在这个聊天里暂停多少分钟（0 = 不暂停）
   ownerTakeoverMinutes: num("OWNER_TAKEOVER_MINUTES", 30),
+  // 每个聊天一小时内最多自动回复几次，防止被刷额度或和对方的自动回复无限对聊（0 = 不限制）
+  maxRepliesPerHour: num("MAX_REPLIES_PER_HOUR", 30),
   // 超过这么多分钟的旧消息只记入上下文、不回复，避免停机恢复后集中补回（0 = 不限制）
   maxMessageAgeMinutes: num("MAX_MESSAGE_AGE_MINUTES", 5),
 };
