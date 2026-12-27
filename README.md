@@ -7,14 +7,15 @@
 - 带最近聊天记录作为上下文，可自定义语气（`PERSONA_PROMPT`）。
 - 排除名单 / 白名单；你亲自回复后该聊天自动暂停一段时间，避免抢话。
 - 只为 `OWNER_ID` 指定的账号工作，别人连接你的机器人不会生效。
-- 和机器人私聊发 `/off`、`/on`、`/status` 一键开关。
+- 和机器人私聊发 `/off`、`/on` 一键开关，`/status` 查看状态、当前模型和版本。
+- 每个聊天限制每小时回复次数；AI 出错时私聊提醒你。
 - 存储可切换：**SQLite（默认）**、MySQL/MariaDB、PostgreSQL、Upstash Redis。
 - 部署方式：自己的服务器（Docker 或 systemd，长轮询，不需要域名和 HTTPS），或者 Vercel webhook。
 
 ## 前提
 
 1. **Telegram Premium**：只有 Premium 账号才能连接聊天机器人。
-2. 在 [@BotFather](https://t.me/BotFather) 创建机器人，拿到 token；然后 `/mybots` → 选你的机器人 → **Bot Settings → Business Mode → 打开**。
+2. 在 [@BotFather](https://t.me/BotFather) 创建机器人，拿到 token；然后 `/mybots` → 选你的机器人 → **Bot Settings → Secretary Mode（旧称 Business Mode）→ 打开**。
 3. 一个 AI 的 API key（Gemini 在 https://aistudio.google.com/apikey 申请）。
 4. Node.js 26 LTS（推荐，最低 22.13，因为用了 Node 内置的 SQLite）；用 Docker 部署则不需要装 Node。
 
@@ -114,6 +115,21 @@ journalctl -u tg-ai-autoreply -f
 | `openai` | `OPENAI_API_KEY`、`OPENAI_MODEL`、`OPENAI_BASE_URL` | 改 base URL 可接 DeepSeek 等 |
 | `claude` | `ANTHROPIC_API_KEY`、`CLAUDE_MODEL` | |
 
+### 思考强度和回复上限
+
+现在的模型大多会先思考再回答，思考用掉的 token 也算在 `MAX_REPLY_TOKENS`（默认 2048）里，太小会导致回复被截断甚至为空，日志里有 `达到输出上限`。
+
+`THINKING_LEVEL` 可设为 `low`、`medium`、`high`，留空则用模型自己的默认值。模型不支持时会报错，留空即可。日常聊天用 `low` 通常就够。
+
+| 接口 | 说明 |
+|---|---|
+| Gemini | 看模型；`gemini-3.8-flash` 默认 `medium`，`gemini-3.5-flash-lite` 默认几乎不思考 |
+| OpenAI | 推理模型支持，其他模型请留空 |
+| Claude | 多数新模型支持，Haiku 4.5 不支持 |
+| DeepSeek | 默认就是 `high`；`medium` 会当成 `high`，想省钱用 `low` |
+| 通义千问 | 看模型，部分模型的 `medium` 会当成 `high` |
+| OpenRouter / Ollama | 取决于实际使用的模型 |
+
 ## 联网搜索
 
 默认关闭，设 `WEB_SEARCH=on` 开启。AI 自己判断要不要搜，闲聊一般不会搜；搜过的回复末尾会附上可点击的来源。
@@ -134,7 +150,9 @@ journalctl -u tg-ai-autoreply -f
 - Telegram 只允许机器人在**对方 24 小时内发过消息**的私聊里回复，所以只会被动回复，不会主动发消息。
 - 只处理私聊；群聊不在 Telegram Business 的范围内。
 - 图片、语音等非文字消息目前只会以 `[图片]`、`[语音消息]` 的描述传给 AI，不会识别内容。
-- AI 出错时机器人保持沉默，不会发出错误信息。
+- AI 出错时不会给对方发任何消息，只会私聊提醒你，同样的问题一小时内只提醒一次。
+- 一次回复最多等 AI `AI_TIMEOUT_SECONDS` 秒（默认 45），超时就不回。本地模型较慢时可以调大。
+- 每个聊天一小时内最多自动回复 `MAX_REPLIES_PER_HOUR` 次（默认 30），到上限会提醒你；对方是机器人时不回复。
 - 你自己发的消息会记入上下文；在某个聊天里亲自回复后，机器人在那个聊天暂停 `OWNER_TAKEOVER_MINUTES` 分钟。AI 正在生成时你先回复了，那条 AI 回复也不会发出。
 - 超过 `MAX_MESSAGE_AGE_MINUTES` 分钟（默认 5）的旧消息只记入上下文，不回复。
 
