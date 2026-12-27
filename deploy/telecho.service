@@ -1,8 +1,8 @@
-# systemd 服务（不用 Docker 时）。
-# 1) 代码放在 /opt/telecho，执行 npm ci --omit=dev，并写好 .env
+# systemd service, for running without Docker.
+# 1) Put the code in /opt/telecho, run npm ci --omit=dev and fill in .env
 # 2) sudo cp deploy/telecho.service /etc/systemd/system/
 # 3) sudo systemctl daemon-reload && sudo systemctl enable --now telecho
-# 查看日志：journalctl -u telecho -f
+# Logs: journalctl -u telecho -f
 [Unit]
 Description=Telegram AI auto-reply bot
 After=network-online.target mysql.service mariadb.service postgresql.service
@@ -10,7 +10,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# 改成你服务器上的用户
+# Change this to a user on your server
 User=www-data
 WorkingDirectory=/opt/telecho
 Environment=NODE_ENV=production

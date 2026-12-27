@@ -1,191 +1,190 @@
 # Telecho
 
-你不在时，用 AI 替你回复 Telegram 私聊：把机器人连接到你自己的账号（Telegram Business）后，别人私聊你，它会以你的口吻自动回复。
+English | [简体中文](README_CN.md)
 
-- AI 可切换：**Gemini（默认）**、OpenAI 及所有 OpenAI 兼容接口（DeepSeek、通义千问、OpenRouter、Ollama…）、Claude。改 `AI_PROVIDER` 即可。
-- 可选联网搜索（`WEB_SEARCH=on`），需要最新信息时自动查，并附上来源。
-- 带最近聊天记录作为上下文，可自定义语气（`PERSONA_PROMPT`）。
-- 排除名单 / 白名单；你亲自回复后该聊天自动暂停一段时间，避免抢话。
-- 只为 `OWNER_ID` 指定的账号工作，别人连接你的机器人不会生效。
-- 和机器人私聊发命令就能开关、定时暂停、查看状态，见[命令](#命令)。
-- 每个聊天限制每小时回复次数；AI 出错时私聊提醒你。
-- 机器人发给你的文字支持简体中文、繁体中文、英语和俄语，默认跟随你的 Telegram 语言（其他语言显示英文），也可以用 `/lang` 固定。
-- 存储可切换：**SQLite（默认）**、MySQL/MariaDB、PostgreSQL、Upstash Redis。
-- 部署方式：自己的服务器（Docker 或 systemd，长轮询，不需要域名和 HTTPS），或者 Vercel webhook。
+Let AI answer your private Telegram chats while you are away. Connect the bot to your own account through Telegram Business, and it replies to people who message you, in your voice.
 
-## 前提
+- Choose your AI: **Gemini (default)**, OpenAI or any OpenAI-compatible API (DeepSeek, Qwen, OpenRouter, Ollama and more), or Claude. Just change `AI_PROVIDER`.
+- Optional web search (`WEB_SEARCH=on`) looks things up when current information is needed and links the sources.
+- Recent messages are used as context, and you can set the tone with `PERSONA_PROMPT`.
+- Exclude chats or allow only some. When you reply yourself, the bot pauses in that chat for a while so it does not talk over you.
+- Works only for the accounts in `OWNER_ID`. Nothing happens if someone else connects your bot.
+- Send the bot commands to turn replies on or off, pause for a set time or check the status. See [Commands](#commands).
+- Limits replies per chat per hour, and messages you when the AI fails.
+- Talks to you in English, Simplified Chinese, Traditional Chinese or Russian. It follows your Telegram language (English for any other), or you can pick one with `/lang`.
+- Choose your storage: **SQLite (default)**, MySQL/MariaDB, PostgreSQL or Upstash Redis.
+- Runs on your own server (Docker or systemd, long polling, no domain or HTTPS needed) or on Vercel with a webhook.
 
-1. **Telegram Premium**：只有 Premium 账号才能连接聊天机器人。
-2. 在 [@BotFather](https://t.me/BotFather) 创建机器人，拿到 token；然后 `/mybots` → 选你的机器人 → **Bot Settings → Secretary Mode（旧称 Business Mode）→ 打开**。
-3. 一个 AI 的 API key（Gemini 在 https://aistudio.google.com/apikey 申请）。
-4. Node.js 26 LTS（推荐，最低 22.13，因为用了 Node 内置的 SQLite）；用 Docker 部署则不需要装 Node。
+## Requirements
 
-## 本地运行
+1. **Telegram Premium**. Only Premium accounts can connect a chatbot.
+2. A bot from [@BotFather](https://t.me/BotFather). Create it and copy the token, then open `/mybots` → your bot → **Bot Settings → Secretary Mode (formerly Business Mode)** and turn it on.
+3. An API key for one AI provider. For Gemini, get one at https://aistudio.google.com/apikey.
+4. Node.js 26 LTS (recommended). The minimum is 22.13, because the bot uses Node's built-in SQLite. You do not need Node if you deploy with Docker.
+
+## Run locally
 
 ```bash
 npm install
-cp .env.example .env    # 填 BOT_TOKEN 和 GEMINI_API_KEY
+cp .env.example .env    # set BOT_TOKEN and GEMINI_API_KEY
 npm run dev
 ```
 
-给机器人发 `/start`，把它回复的数字 ID 填到 `.env` 的 `OWNER_ID`，然后重启（**不填不会自动回复**）。
+Send `/start` to the bot. Put the numeric ID it replies with into `OWNER_ID` in `.env`, then restart. **Without `OWNER_ID`, the bot does not reply to anyone.**
 
-然后在 Telegram 手机端：**设置 → Telegram Business → 聊天机器人（Chatbots）**，输入你的机器人用户名，
-选择要管理的聊天，并打开「回复消息」权限。连接成功后机器人会私聊你一条确认消息。
-用另一个账号给你发私聊试试。
+Then, in Telegram on your phone, open **Settings → Telegram Business → Chatbots**, enter your bot's username, choose which chats it may handle and allow it to reply to messages. The bot sends you a message once it is connected. To try it out, message yourself from another account.
 
-## 命令
+## Commands
 
-在和机器人的私聊里发送，只有 `OWNER_ID` 指定的账号有效。命令菜单也只有你能看到，第一次发命令后出现。
+Send these in your private chat with the bot. They work only for the accounts in `OWNER_ID`. The command menu is also visible only to you, and appears after you send the first command.
 
-| 命令 | 作用 |
+| Command | What it does |
 |---|---|
-| `/status` | 查看是否暂停、连接和权限、当前模型、版本等 |
-| `/off` | 暂停全部自动回复，直到发 `/on` |
-| `/off 2h` | 暂停一段时间后自动恢复。单位是 `d`（天）、`h`（小时）、`m`（分钟），可以组合成 `1d12h`，最长 `365d` |
-| `/on` | 恢复自动回复 |
-| `/lang` | 选择机器人和你说话用的语言，不影响给别人的回复 |
-| `/help` | 查看命令说明 |
-| `/start` | 查看怎么把机器人连接到你的账号 |
+| `/status` | Show whether replies are paused, the connection and its permission, the current model, the version and more |
+| `/off` | Pause all auto-replies until you send `/on` |
+| `/off 2h` | Pause for a set time, then resume automatically. Units are `d` (days), `h` (hours) and `m` (minutes). You can combine them, as in `1d12h`, up to `365d` |
+| `/on` | Resume auto-replies |
+| `/lang` | Choose the language the bot uses with you. Replies to other people are not affected |
+| `/help` | List the commands |
+| `/start` | Show how to connect the bot to your account |
 
-恢复时间按 `TZ_DISPLAY` 设定的时区显示（默认 `Asia/Shanghai`）。
+The resume time is shown in the time zone set by `TZ_DISPLAY` (`Asia/Shanghai` by default).
 
-## 部署到自己的服务器（推荐）
+## Deploy to your own server (recommended)
 
-机器人用长轮询主动向 Telegram 拉消息，**不需要域名、HTTPS 或开放端口**，服务器能访问 Telegram 和 AI 接口就行
-（国内服务器需要能访问 api.telegram.org 和 Google/OpenAI 等接口）。
+The bot fetches messages from Telegram with long polling, so **you do not need a domain, HTTPS or an open port**. The server only has to reach Telegram and your AI provider. In mainland China, make sure it can reach api.telegram.org and the Google, OpenAI or other API you use.
 
-### 选存储
+### Choose a storage
 
-| STORE | 说明 |
+| STORE | Notes |
 |---|---|
-| `sqlite` | 默认。数据存在 `./data/bot.db` 一个文件里，不用装任何数据库 |
-| `mysql` | 已有 MySQL / MariaDB 时用。先建库和用户，表会自动创建：`DATABASE_URL=mysql://用户:密码@127.0.0.1:3306/tgbot` |
-| `postgres` | `DATABASE_URL=postgres://用户:密码@127.0.0.1:5432/tgbot` |
+| `sqlite` | Default. Everything is stored in one file, `./data/bot.db`, with no database to install |
+| `mysql` | For an existing MySQL or MariaDB server. Create the database and user first; the table is created automatically: `DATABASE_URL=mysql://user:password@127.0.0.1:3306/tgbot` |
+| `postgres` | `DATABASE_URL=postgres://user:password@127.0.0.1:5432/tgbot` |
 
-MySQL 建库示例：
+To create a MySQL database:
 ```sql
 CREATE DATABASE tgbot CHARACTER SET utf8mb4;
-CREATE USER 'tgbot'@'%' IDENTIFIED BY '换成你的密码';
+CREATE USER 'tgbot'@'%' IDENTIFIED BY 'your-password';
 GRANT ALL ON tgbot.* TO 'tgbot'@'%';
 ```
 
-### 方式一：Docker
+### Option 1: Docker
 
-镜像已发布（amd64 / arm64）：`microcharon/telecho`（Docker Hub）和 `ghcr.io/debcharon/telecho`。
-`latest` 跟随 main 分支；想固定版本就用发布日期标签，如 `2026.12.27`。只需要 `docker-compose.yml` 和 `.env` 两个文件：
+Images for amd64 and arm64 are published as `microcharon/telecho` (Docker Hub) and `ghcr.io/debcharon/telecho`.
+`latest` follows the main branch. To stay on one version, use a release date tag such as `2026.12.27`. You only need two files, `docker-compose.yml` and `.env`:
 
 ```bash
-cp .env.example .env      # 填 BOT_TOKEN、OWNER_ID、GEMINI_API_KEY，选 STORE
+cp .env.example .env      # set BOT_TOKEN, OWNER_ID and GEMINI_API_KEY, and choose STORE
 docker compose pull
 docker compose up -d
-docker compose logs -f    # 看到 `Bot started` 就行
+docker compose logs -f    # `Bot started` means it is running
 ```
-SQLite 数据保存在宿主机的 `./data` 目录。数据库装在宿主机上时，`DATABASE_URL` 的主机名写 `host.docker.internal`
-（MySQL 需要允许来自 Docker 网段的连接，即 `bind-address` 不能只绑 127.0.0.1）。
+SQLite data is kept in `./data` on the host. If your database runs on the host, use `host.docker.internal` as the host name in `DATABASE_URL`.
+MySQL must accept connections from the Docker network, so `bind-address` cannot be just 127.0.0.1.
 
-### 方式二：systemd（不用 Docker）
+### Option 2: systemd (without Docker)
 
 ```bash
 sudo mkdir -p /opt/telecho && sudo chown $USER /opt/telecho
-# 把代码放进去，然后：
+# Put the code there, then:
 cd /opt/telecho
 npm ci --omit=dev
-cp .env.example .env      # 填好
-npm start                 # 先前台跑一下确认没问题，Ctrl+C 退出
-# 修改 deploy/telecho.service 里的 User，然后：
+cp .env.example .env      # fill it in
+npm start                 # check that it works, then press Ctrl+C
+# Change User in deploy/telecho.service, then:
 sudo cp deploy/telecho.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now telecho
 journalctl -u telecho -f
 ```
-运行用户要对 `/opt/telecho/data` 有写权限。
+The service user needs write access to `/opt/telecho/data`.
 
-> 同一个 BOT_TOKEN 同时只能有一个地方在运行（长轮询和 webhook 也不能同时用），否则会报 409 冲突。
+> Each BOT_TOKEN can run in only one place at a time, and long polling and a webhook cannot be used together. Otherwise you get a 409 conflict.
 
-## 部署到 Vercel
+## Deploy to Vercel
 
-1. 把代码推到 GitHub，在 Vercel 导入项目（无需构建命令）。
-2. Vercel → Storage → 添加 **Upstash Redis** 并关联到项目（serverless 上 SQLite 文件不能持久保存，所以要用它）。环境变量里不要设 `STORE=sqlite`。
-3. 在 Environment Variables 里填 `.env.example` 里的变量（至少 `BOT_TOKEN`、`OWNER_ID`、`WEBHOOK_SECRET`、`GEMINI_API_KEY`）。
-4. 部署后，在本地执行一次（.env 里要有同样的 `BOT_TOKEN` 和 `WEBHOOK_SECRET`）：
+1. Push the code to GitHub and import the project in Vercel. No build command is needed.
+2. In Vercel → Storage, add **Upstash Redis** and connect it to the project. SQLite files do not persist on serverless, so do not set `STORE=sqlite` there.
+3. In Environment Variables, add the variables from `.env.example`. You need at least `BOT_TOKEN`, `OWNER_ID`, `WEBHOOK_SECRET` and `GEMINI_API_KEY`.
+4. After deploying, run this once on your computer, with the same `BOT_TOKEN` and `WEBHOOK_SECRET` in `.env`:
    ```bash
-   npm run set-webhook -- https://你的项目.vercel.app
+   npm run set-webhook -- https://your-project.vercel.app
    ```
-5. 想回到本地调试时直接 `npm run dev`，它会自动删除 webhook。
+5. To go back to local development, just run `npm run dev`. It removes the webhook automatically.
 
-> 从 `2026.12.27` 或更早的版本升级时，要重新执行一次第 4 步，否则 `/lang` 的按钮点了没有反应。
+> When upgrading from `2026.12.27` or earlier, repeat step 4. Until you do, the `/lang` buttons do nothing.
 
-> AWS Lambda 也可以：`webhookCallback(bot, "aws-lambda-async")` 换个适配器即可，逻辑都在 `src/bot.ts`。
+> AWS Lambda works too: switch the adapter to `webhookCallback(bot, "aws-lambda-async")`. All the logic is in `src/bot.ts`.
 
-## 发布（维护者）
+## Releases (for maintainers)
 
-版本号就是发布日期（北京时间），如 `2026.12.27`；同一天再发一版是 `2026.12.27-2`。月和日不补零，1 月 5 日是 `2026.1.5`。
+The version is the release date in Beijing time, such as `2026.12.27`. A second release on the same day is `2026.12.27-2`. Months and days have no leading zeros, so January 5 is `2026.1.5`.
 
-- 推送到 `main`：GitHub Actions 检查类型、构建镜像，并把 `latest` 推到 Docker Hub 和 GHCR。
-- 发布正式版本：在 GitHub 打开 Actions → Release → Run workflow，分支选 `main`。它会更新 `package.json` 和 `CHANGELOG.md`、打 tag、创建 GitHub Release，发布镜像 `2026.12.27` 和 `latest`，并附上源码包和校验和。
-- 更新日志来自上次发版后的提交信息：`feat` / `fix` / `perf` / `docs` 会写进去，`feat!:` 或 `BREAKING CHANGE` 单独标出，`build` / `ci` / `chore` 不写。日期版本号看不出有没有不兼容改动，升级前请看更新日志。
+- Pushing to `main`: GitHub Actions checks the types, builds the image and pushes `latest` to Docker Hub and GHCR.
+- Publishing a release: on GitHub, open Actions → Release → Run workflow and select `main`. This updates `package.json` and `CHANGELOG.md`, creates the tag and GitHub Release, publishes the images `2026.12.27` and `latest`, and attaches the source archive and its checksum.
+- The changelog is built from the commits since the last release. It includes `feat`, `fix`, `perf` and `docs`, marks `feat!:` and `BREAKING CHANGE` separately, and leaves out `build`, `ci` and `chore`. A date version does not show whether anything breaks, so read the changelog before upgrading.
 
-## 切换 AI
+## Switch the AI
 
-| AI_PROVIDER | 需要的变量 | 说明 |
+| AI_PROVIDER | Variables | Notes |
 |---|---|---|
-| `gemini` | `GEMINI_API_KEY`、`GEMINI_MODEL` | 默认 |
-| `openai` | `OPENAI_API_KEY`、`OPENAI_MODEL`、`OPENAI_BASE_URL` | 改 base URL 可接 DeepSeek 等 |
-| `claude` | `ANTHROPIC_API_KEY`、`CLAUDE_MODEL` | |
+| `gemini` | `GEMINI_API_KEY`, `GEMINI_MODEL` | Default |
+| `openai` | `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | Change the base URL to use DeepSeek and others |
+| `claude` | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL` | |
 
-### 思考强度和回复上限
+### Thinking level and output limit
 
-现在的模型大多会先思考再回答，思考用掉的 token 也算在 `MAX_REPLY_TOKENS`（默认 2048）里，太小会导致回复被截断甚至为空，日志里有 `hit the output limit`。
+Most current models think before they answer, and those tokens count towards `MAX_REPLY_TOKENS` (2048 by default). If the limit is too low, replies are cut off or even empty, and the log says `hit the output limit`.
 
-`THINKING_LEVEL` 可设为 `low`、`medium`、`high`，留空则用模型自己的默认值。模型不支持时会报错，留空即可。日常聊天用 `low` 通常就够。
+Set `THINKING_LEVEL` to `low`, `medium` or `high`, or leave it empty to use the model's own default. A model that does not support it returns an error, so leave it empty in that case. `low` is usually enough for everyday chats.
 
-| 接口 | 说明 |
+| API | Notes |
 |---|---|
-| Gemini | 看模型；`gemini-3.8-flash` 默认 `medium`，`gemini-3.5-flash-lite` 默认几乎不思考 |
-| OpenAI | 推理模型支持，其他模型请留空 |
-| Claude | 多数新模型支持，Haiku 4.5 不支持 |
-| DeepSeek | 默认就是 `high`；`medium` 会当成 `high`，想省钱用 `low` |
-| 通义千问 | 看模型，部分模型的 `medium` 会当成 `high` |
-| OpenRouter / Ollama | 取决于实际使用的模型 |
+| Gemini | Depends on the model. `gemini-3.8-flash` defaults to `medium`; `gemini-3.5-flash-lite` hardly thinks by default |
+| OpenAI | Supported by reasoning models. Leave it empty for others |
+| Claude | Supported by most newer models, but not by Haiku 4.5 |
+| DeepSeek | Defaults to `high`, and treats `medium` as `high`. Use `low` to save money |
+| Qwen | Depends on the model. Some treat `medium` as `high` |
+| OpenRouter / Ollama | Depends on the model you use |
 
-## 联网搜索
+## Web search
 
-默认关闭，设 `WEB_SEARCH=on` 开启。AI 自己判断要不要搜，闲聊一般不会搜；搜过的回复末尾会附上可点击的来源。
+Off by default. Set `WEB_SEARCH=on` to turn it on. The AI decides when to search and usually does not for small talk. Replies that used a search end with clickable sources.
 
-| AI_PROVIDER | 搜索费用（另加 token 费用，以官网为准） | 限制 |
+| AI_PROVIDER | Search price (tokens are extra; check the official pricing) | Limits |
 |---|---|---|
-| `gemini` | 每月 5000 次免费，之后 $14 / 1000 次 | 免费层不支持，要付费账号；不能限制单条回复的搜索次数 |
-| `openai` | $10 / 1000 次 | 只支持官方接口，设了 `OPENAI_BASE_URL` 时不会搜索 |
-| `claude` | $10 / 1000 次 | |
+| `gemini` | 5,000 free per month, then $14 per 1,000 | Needs a paid account, as the free tier does not support it. The number of searches per reply cannot be limited |
+| `openai` | $10 per 1,000 | Official API only. There is no search when `OPENAI_BASE_URL` is set |
+| `claude` | $10 per 1,000 | |
 
-- 任何能给你发私聊的人都可能触发搜索，建议在 AI 平台设置消费上限。
-- 搜索失败时会退回普通回复，日志里有 `web search failed`。
-- 开启后单条回复的输出上限至少是 2048 token（搜索过程也占用），`MAX_REPLY_TOKENS` 更大时以它为准。
-- Google 条款要求原样展示它的搜索建议组件，Telegram 里做不到，这里用 Google 搜索链接代替。用 Gemini 搜索前请自行确认能否接受。
+- Anyone who can message you may trigger a search, so set a spending limit with your AI provider.
+- If a search fails, the bot falls back to a normal reply, and the log says `web search failed`.
+- With search on, the output limit per reply is at least 2048 tokens, because searching uses them too. A higher `MAX_REPLY_TOKENS` still applies.
+- Google's terms require its search suggestions to be shown exactly as provided. Telegram cannot do that, so the bot links to Google Search instead. Decide whether that is acceptable to you before using search with Gemini.
 
-## 注意事项
+## Good to know
 
-- Telegram 只允许机器人在**对方 24 小时内发过消息**的私聊里回复，所以只会被动回复，不会主动发消息。
-- 只处理私聊；群聊不在 Telegram Business 的范围内。
-- 图片、语音等非文字消息目前只会以 `[Photo]`、`[Voice message]` 的描述传给 AI，不会识别内容。
-- AI 出错时不会给对方发任何消息，只会私聊提醒你，同样的问题一小时内只提醒一次。
-- 一次回复最多等 AI `AI_TIMEOUT_SECONDS` 秒（默认 45），超时就不回。本地模型较慢时可以调大。
-- 每个聊天一小时内最多自动回复 `MAX_REPLIES_PER_HOUR` 次（默认 30），到上限会提醒你；对方是机器人时不回复。
-- 你自己发的消息会记入上下文；在某个聊天里亲自回复后，机器人在那个聊天暂停 `OWNER_TAKEOVER_MINUTES` 分钟。AI 正在生成时你先回复了，那条 AI 回复也不会发出。
-- 超过 `MAX_MESSAGE_AGE_MINUTES` 分钟（默认 5）的旧消息只记入上下文，不回复。
+- Telegram lets the bot reply only in private chats where **the other person has written within the last 24 hours**. It only answers and never starts a conversation.
+- Only private chats are handled. Telegram Business does not cover groups.
+- Photos, voice messages and other non-text messages reach the AI only as descriptions such as `[Photo]` and `[Voice message]`. Their content is not recognized.
+- When the AI fails, the other person gets no message. Only you are told, at most once an hour for the same problem.
+- The bot waits for the AI for up to `AI_TIMEOUT_SECONDS` seconds (45 by default), then gives up on that reply. Raise it for slow local models.
+- Each chat gets at most `MAX_REPLIES_PER_HOUR` auto-replies per hour (30 by default), and you are told when the limit is reached. The bot does not reply to other bots.
+- Your own messages are added to the context. After you reply in a chat yourself, the bot pauses there for `OWNER_TAKEOVER_MINUTES` minutes. If you reply while the AI is still writing, its reply is not sent.
+- Messages older than `MAX_MESSAGE_AGE_MINUTES` minutes (5 by default) are added to the context but not answered.
 
-## 代码结构
+## Code layout
 
 ```
-api/webhook.ts       Vercel 入口
-src/bot.ts           核心逻辑：连接、收消息、过滤、调用 AI、回复
-src/commands.ts      命令和命令菜单
-src/state.ts         存储的 key，主人、连接和语言的读写
-src/ai/              Gemini / OpenAI 兼容 / Claude 三个实现
-src/store/           SQLite / MySQL / PostgreSQL / Upstash / 内存
-src/config.ts        环境变量
-src/i18n/            给主人看的文字：英语、简体中文、繁体中文、俄语
-src/dev.ts           长轮询入口（本地开发和自建服务器都用）
+api/webhook.ts       Vercel entry point
+src/bot.ts           Core logic: connections, incoming messages, filters, AI calls, replies
+src/commands.ts      Commands and the command menu
+src/state.ts         Storage keys; reads and writes the owner, connection and language
+src/ai/              Gemini, OpenAI-compatible and Claude providers
+src/store/           SQLite, MySQL, PostgreSQL, Upstash and memory
+src/config.ts        Environment variables
+src/i18n/            Texts shown to the owner: English, Simplified and Traditional Chinese, Russian
+src/dev.ts           Long polling entry point, for local development and your own server
 scripts/set-webhook.ts
-Dockerfile, docker-compose.yml, deploy/*.service   服务器部署
+Dockerfile, docker-compose.yml, deploy/*.service   Server deployment
 ```
