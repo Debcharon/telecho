@@ -332,6 +332,7 @@ export function toMessages(text: string, sources: Source[]): OutgoingMessage[] {
 
 function contextLine(msg: Message): string {
   const name = [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(" ");
-  const now = new Date().toLocaleString("zh-CN", { timeZone: config.timeZone });
+  // 用 en-US：Docker 镜像里的 Node 只带英文区域数据
+  const now = new Date().toLocaleString("en-US", { timeZone: config.timeZone, dateStyle: "full", timeStyle: "short" });
   return `\n\n当前对方：${name || "未知"}${msg.from?.username ? ` (@${msg.from.username})` : ""}\n当前时间：${now}`;
 }

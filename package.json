@@ -7,7 +7,8 @@
     "start": "tsx --env-file-if-exists=.env src/dev.ts",
     "typecheck": "tsc",
     "test": "tsx --test test/*.test.ts",
-    "set-webhook": "tsx --env-file-if-exists=.env scripts/set-webhook.ts"
+    "set-webhook": "tsx --env-file-if-exists=.env scripts/set-webhook.ts",
+    "build": "esbuild src/dev.ts --bundle --platform=node --format=esm --target=node22.13 --charset=utf8 --keep-names --external:pg-native --outfile=dist/app.mjs \"--banner:js=import{createRequire}from'node:module';const require=createRequire(import.meta.url);\""
   },
   "keywords": [],
   "author": "",
@@ -27,6 +28,7 @@
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@vercel/node": "^39.0.1",
+    "esbuild": "^0.28.2",
     "typescript": "^7.1.2"
   },
   "type": "module",
