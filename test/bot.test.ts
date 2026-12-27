@@ -48,15 +48,19 @@ const { store } = await import("../src/store/index.js");
 const { appVersion } = await import("../src/version.js");
 
 let sent: { chat: number; text: string }[] = [];
-const bot = createBot();
-bot.api.config.use(async (_prev, method, payload: any) => {
-  if (method === "getBusinessConnection") {
-    const ownerId = payload.business_connection_id === "stranger" ? STRANGER : OWNER;
-    return { ok: true, result: connection(payload.business_connection_id, ownerId) } as any;
-  }
-  if (method === "sendMessage") sent.push({ chat: payload.chat_id, text: payload.text });
-  return { ok: true, result: true } as any;
-});
+const newBot = () => {
+  const b = createBot();
+  b.api.config.use(async (_prev, method, payload: any) => {
+    if (method === "getBusinessConnection") {
+      const ownerId = payload.business_connection_id === "stranger" ? STRANGER : OWNER;
+      return { ok: true, result: connection(payload.business_connection_id, ownerId) } as any;
+    }
+    if (method === "sendMessage") sent.push({ chat: payload.chat_id, text: payload.text });
+    return { ok: true, result: true } as any;
+  });
+  return b;
+};
+const bot = newBot();
 
 let seq = 1;
 let chat = 1000;
@@ -246,6 +250,20 @@ test("每小时回复次数到上限后不再调用 AI，一小时后恢复；�
   t.mock.timers.tick(3600_000 + 1);
   await bot.handleUpdate(message(chat, chat, "4"));
   assert.equal(aiCalls, 4);
+});
+
+test("多个实例同时处理同一个聊天时，也不会超过每小时上限", async (t) => {
+  // 数据库有网络延迟，两个实例可能都读到更新前的数据
+  const get = store.get;
+  t.mock.method(store, "get", async (key: string) => {
+    const v = await get(key);
+    // 聊天记录在同一进程内会排队，给它加延迟会让两个“实例”错开，测不出竞争
+    if (!key.startsWith("hist:")) await new Promise((r) => setTimeout(r, 20));
+    return v;
+  });
+  config.maxRepliesPerHour = 1;
+  await Promise.all(["1", "2"].map((text) => newBot().handleUpdate(message(chat, chat, text))));
+  assert.equal(aiCalls, 1);
 });
 
 test("AI 出错时只私聊提醒主人，同样的错误不重复提醒，也不带原始错误信息", async () => {

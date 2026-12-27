@@ -23,7 +23,7 @@ const keys = {
   history: (connId: string, chatId: number) => `hist:${connId}:${chatId}`,
   pause: (connId: string, chatId: number) => `pause:${connId}:${chatId}`,
   globalOff: (ownerId: number) => `off:${ownerId}`,
-  replyTimes: (connId: string, chatId: number) => `rate:${connId}:${chatId}`,
+  replySlot: (connId: string, chatId: number, slot: number) => `rate:${connId}:${chatId}:${slot}`,
   ownerReply: (connId: string, chatId: number) => `ownerreply:${connId}:${chatId}`,
   notice: (ownerId: number, kind: string) => `notice:${ownerId}:${kind}`,
   update: (id: number) => `upd:${id}`,
@@ -109,15 +109,15 @@ async function ownerBlocks(connId: string, ownerId: number, msg: Message): Promi
   return repliedAt !== null && repliedAt > msg.message_id;
 }
 
-/** 这个聊天一小时内的回复次数还没到上限时记一次并返回 true */
+/**
+ * 这个聊天一小时内的回复次数还没到上限时，占一个名额并返回 true。
+ * 每个名额是一个一小时后过期的 key，用 setIfAbsent 抢占：Vercel 多个实例同时处理也不会超额。
+ */
 async function takeReplySlot(connId: string, chatId: number): Promise<boolean> {
   if (config.maxRepliesPerHour <= 0) return true;
-  const key = keys.replyTimes(connId, chatId);
-  const now = Date.now();
-  const recent = ((await store.get<number[]>(key)) ?? []).filter((t) => t > now - HOUR * 1000);
-  if (recent.length >= config.maxRepliesPerHour) return false;
-  await store.set(key, [...recent, now], HOUR);
-  return true;
+  for (let slot = 0; slot < config.maxRepliesPerHour; slot++)
+    if (await store.setIfAbsent(keys.replySlot(connId, chatId, slot), HOUR)) return true;
+  return false;
 }
 
 /** 私聊提醒主人；同样的提醒一小时最多发一次 */
