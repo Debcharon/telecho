@@ -34,7 +34,7 @@ Object.assign(process.env, {
   ANTHROPIC_API_KEY: "test",
   ANTHROPIC_BASE_URL: base,
 });
-const { generateReply } = await import("../src/ai/index.js");
+const { AITimeoutError, generateReply } = await import("../src/ai/index.js");
 const { GeminiProvider } = await import("../src/ai/gemini.js");
 const { ClaudeProvider } = await import("../src/ai/claude.js");
 const { OpenAIProvider } = await import("../src/ai/openai.js");
@@ -81,6 +81,7 @@ beforeEach(() => {
   config.provider = "gemini";
   config.webSearch = false;
   config.thinkingLevel = undefined;
+  config.aiTimeoutSeconds = 45;
 });
 
 for (const { name, make, json, level, search } of providers) {
@@ -119,4 +120,22 @@ test("只有 DeepSeek 官方接口用 max_tokens", async (t) => {
 test("THINKING_LEVEL 填错时启动报错", () => {
   config.thinkingLevel = "max" as any;
   assert.throws(() => createBot("1:test"), /THINKING_LEVEL/);
+});
+
+test("AI 一直不响应时按时放弃", async () => {
+  config.aiTimeoutSeconds = 0.1;
+  respond = () => undefined;
+  for (const provider of ["gemini", "claude"] as const) {
+    config.provider = provider;
+    await assert.rejects(generateReply(input), AITimeoutError);
+  }
+  assert.equal(requests.length, 2); // 超时后不再重试
+});
+
+test("搜索超时后仍有时间退回普通回复", async () => {
+  config.aiTimeoutSeconds = 0.6;
+  config.webSearch = true;
+  respond = (body) =>
+    body.tools ? undefined : { candidates: [{ content: { role: "model", parts: [{ text: "不清楚" }] } }] };
+  assert.equal((await generateReply(input)).text, "不清楚");
 });

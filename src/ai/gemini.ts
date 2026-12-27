@@ -13,7 +13,7 @@ export class GeminiProvider implements AIProvider {
     this.ai = new GoogleGenAI({ apiKey });
   }
 
-  async generate({ system, history, maxTokens, search }: GenerateInput): Promise<GenerateResult> {
+  async generate({ system, history, maxTokens, search, signal }: GenerateInput): Promise<GenerateResult> {
     const res = await this.ai.models.generateContent({
       model: this.model,
       contents: normalizeHistory(history).map((t) => ({
@@ -21,6 +21,7 @@ export class GeminiProvider implements AIProvider {
         parts: [{ text: t.text }],
       })),
       config: {
+        abortSignal: signal,
         systemInstruction: system,
         maxOutputTokens: maxTokens,
         thinkingConfig: config.thinkingLevel && { thinkingLevel: LEVELS[config.thinkingLevel] },

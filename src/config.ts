@@ -63,6 +63,8 @@ export const config = {
   historyLimit: num("HISTORY_LIMIT", 20),
   // 思考也占用这个上限，太小会导致回复被截断甚至为空
   maxReplyTokens: num("MAX_REPLY_TOKENS", 2048),
+  // 一次回复最多等 AI 多少秒，包括搜索和重试（0 = 不限制）
+  aiTimeoutSeconds: num("AI_TIMEOUT_SECONDS", 45),
 
   // 不自动回复的聊天：填数字 chat id 或 @用户名，逗号分隔
   excludeChats: list("EXCLUDE_CHATS"),

@@ -9,6 +9,7 @@ export interface GenerateInput {
   history: ChatTurn[]; // 按时间顺序，最后一条是对方的新消息
   maxTokens: number;
   search?: boolean; // 允许联网搜索
+  signal?: AbortSignal; // 超时后取消请求
 }
 
 /** 联网搜索引用的网页 */

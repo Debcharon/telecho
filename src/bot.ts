@@ -200,6 +200,7 @@ export function createBot(token = config.botToken) {
       return; // 出错就不回，避免发出奇怪的内容
     }
     if (!reply.text) return;
+    if (isStale(msg)) return; // 等得太久，现在回复已经不合适
     // 生成要花几秒，期间主人可能已经亲自回复或发了 /off
     if (await ownerBlocks(connId, conn.ownerId, msg)) return;
 

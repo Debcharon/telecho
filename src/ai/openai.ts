@@ -32,7 +32,7 @@ export class OpenAIProvider implements AIProvider {
 
   async generate(input: GenerateInput): Promise<GenerateResult> {
     if (input.search) return this.generateWithSearch(input);
-    const { system, history, maxTokens } = input;
+    const { system, history, maxTokens, signal } = input;
     const res = await this.client.chat.completions.create({
       model: this.model,
       ...(isDeepSeek(this.baseURL) ? { max_tokens: maxTokens } : { max_completion_tokens: maxTokens }),
@@ -41,7 +41,7 @@ export class OpenAIProvider implements AIProvider {
         { role: "system", content: system },
         ...normalizeHistory(history).map((t) => ({ role: t.role, content: t.text })),
       ],
-    });
+    }, { signal });
     const choice = res.choices[0];
     return {
       text: (choice?.message?.content ?? "").trim(),
@@ -51,7 +51,7 @@ export class OpenAIProvider implements AIProvider {
   }
 
   /** 普通模型的联网搜索只在 Responses API 里提供 */
-  private async generateWithSearch({ system, history, maxTokens }: GenerateInput): Promise<GenerateResult> {
+  private async generateWithSearch({ system, history, maxTokens, signal }: GenerateInput): Promise<GenerateResult> {
     const res = await this.client.responses.create({
       model: this.model,
       instructions: system,
@@ -61,7 +61,7 @@ export class OpenAIProvider implements AIProvider {
       max_tool_calls: MAX_SEARCHES,
       tools: [{ type: "web_search", user_location: { type: "approximate", timezone: config.timeZone } }],
       store: false, // 不在 OpenAI 保存聊天内容
-    });
+    }, { signal });
     const urls = res.output.flatMap((item) =>
       item.type !== "message"
         ? []

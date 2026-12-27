@@ -18,7 +18,7 @@ export class ClaudeProvider implements AIProvider {
     this.client = new Anthropic({ apiKey });
   }
 
-  async generate({ system, history, maxTokens, search }: GenerateInput): Promise<GenerateResult> {
+  async generate({ system, history, maxTokens, search, signal }: GenerateInput): Promise<GenerateResult> {
     const messages: Anthropic.MessageParam[] = normalizeHistory(history).map((t) => ({
       role: t.role,
       content: t.text,
@@ -43,7 +43,7 @@ export class ClaudeProvider implements AIProvider {
               },
             ]
           : undefined,
-      });
+      }, { signal });
       content.push(...res.content);
       truncated = res.stop_reason === "max_tokens";
       if (res.stop_reason !== "pause_turn") break;

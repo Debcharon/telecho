@@ -36,25 +36,52 @@ export function searchEnabled(): boolean {
   return config.webSearch && !(config.provider === "openai" && config.openai.baseURL);
 }
 
+export class AITimeoutError extends Error {}
+
+/** 限时执行。SDK 重试前的等待不一定响应 signal，所以超时后直接放弃，不等它结束 */
+async function withTimeout<T>(ms: number, run: (signal?: AbortSignal) => Promise<T>): Promise<T> {
+  if (ms <= 0) return run();
+  const controller = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new AITimeoutError(`AI 超过 ${ms / 1000} 秒没有完成`));
+      controller.abort();
+    }, ms);
+  });
+  try {
+    return await Promise.race([run(controller.signal), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** 生成回复；联网搜索失败时（例如免费额度不支持）退回普通回复 */
 export async function generateReply(input: GenerateInput): Promise<GenerateResult> {
   const provider = getProvider();
+  const totalMs = config.aiTimeoutSeconds * 1000;
+  const start = Date.now();
   if (searchEnabled()) {
     try {
-      const result = await provider.generate({
-        ...input,
-        system: input.system + SEARCH_HINT,
-        // 搜索过程也占输出 token，太小会导致回复不完整
-        maxTokens: Math.max(input.maxTokens, 2048),
-        search: true,
-      });
+      // 搜索最多用三分之二的时间，留一些给普通回复
+      const result = await withTimeout((totalMs * 2) / 3, (signal) =>
+        provider.generate({
+          ...input,
+          system: input.system + SEARCH_HINT,
+          // 搜索过程也占输出 token，太小会导致回复不完整
+          maxTokens: Math.max(input.maxTokens, 2048),
+          search: true,
+          signal,
+        }),
+      );
       if (result.text) return checkLimit(result);
       console.warn("[ai] 联网搜索没有返回文字，改用普通回复");
     } catch (err) {
       console.error("[ai] 联网搜索失败，改用普通回复", err);
     }
   }
-  return checkLimit(await provider.generate(input));
+  const leftMs = totalMs > 0 ? Math.max(totalMs - (Date.now() - start), 1) : 0;
+  return checkLimit(await withTimeout(leftMs, (signal) => provider.generate({ ...input, signal })));
 }
 
 /** 达到输出上限时记日志，否则只会看到半句话或没有回复，不知道原因 */

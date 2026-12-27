@@ -198,6 +198,16 @@ test("旧消息只记入上下文，不回复", async () => {
   assert.deepEqual(await store.get(`hist:mine:${chat}`), [{ role: "user", text: "很久以前" }]);
 });
 
+test("生成太久、消息已过期时不再发出", async () => {
+  const incoming = message(chat, chat, "问题");
+  onGenerate = () => {
+    incoming.business_message.date -= 20 * 60;
+  };
+  await bot.handleUpdate(incoming);
+  assert.equal(aiCalls, 1);
+  assert.deepEqual(sent, []);
+});
+
 test("一个聊天在等 AI 时不影响其他聊天；同一聊天按顺序处理", async () => {
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
