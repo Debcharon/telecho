@@ -1,5 +1,25 @@
 # Changelog
 
+## [2026.12.27](https://github.com/Debcharon/tg-ai-autoreply/compare/v2.0.0...v2026.12.27) (2026-12-27)
+
+### Features
+
+* show the model and version in /status and the startup log ([67eba1c](https://github.com/Debcharon/tg-ai-autoreply/commit/67eba1c27439a26a57834cd4c8f91de2d533750b))
+* notify the owner when AI replies fail ([1907543](https://github.com/Debcharon/tg-ai-autoreply/commit/1907543ad8926c4e9d9736e317527b1c849ab826))
+* limit replies per chat and ignore bot senders ([07f765a](https://github.com/Debcharon/tg-ai-autoreply/commit/07f765ad51f91c0ef2fd2cda518751c51d5384f8))
+* time out slow AI requests and drop stale replies ([b19de88](https://github.com/Debcharon/tg-ai-autoreply/commit/b19de885d6c7154e4f1340e9db8fdb0e71a06549))
+* add THINKING_LEVEL and warn when replies hit the output limit ([b4f2db8](https://github.com/Debcharon/tg-ai-autoreply/commit/b4f2db8a614ba94f7acd3287660f1b50873bbf23))
+
+### Bug Fixes
+
+* enforce the hourly reply limit across webhook instances ([9340fa0](https://github.com/Debcharon/tg-ai-autoreply/commit/9340fa0ac171381744ba7110c434a705ef9041f9))
+* keep the bot token out of error logs ([ba6d06d](https://github.com/Debcharon/tg-ai-autoreply/commit/ba6d06d9e15649d7c9d1d84f03ae12c951163cec))
+* apply the output limit on the DeepSeek API ([8cd9df3](https://github.com/Debcharon/tg-ai-autoreply/commit/8cd9df37d062a223245046dbd5fe47266d0f014d))
+
+### Documentation
+
+* document the reliability settings and Secretary Mode ([ce4673f](https://github.com/Debcharon/tg-ai-autoreply/commit/ce4673fa03037ce5d12ef7ca4d2da275e7262b2f))
+
 ## [2.0.0](https://github.com/Debcharon/tg-ai-autoreply/compare/v1.0.0...v2.0.0) (2026-12-24)
 
 
