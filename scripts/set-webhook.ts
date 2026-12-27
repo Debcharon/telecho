@@ -1,5 +1,6 @@
 // 用法：npm run set-webhook -- https://你的项目.vercel.app
 import { Bot } from "grammy";
+import { hideToken } from "../src/redact.js";
 import { ALLOWED_UPDATES } from "../src/updates.js";
 
 const base = process.argv[2]?.replace(/\/$/, "");
@@ -10,6 +11,7 @@ if (!base || !token || !secret) {
   process.exit(1);
 }
 const bot = new Bot(token);
+hideToken(bot);
 await bot.api.setWebhook(`${base}/api/webhook`, {
   allowed_updates: [...ALLOWED_UPDATES],
   secret_token: secret,

@@ -1,5 +1,6 @@
 import { sequentialize } from "@grammyjs/runner";
 import { Bot, type Context } from "grammy";
+import { hideToken } from "./redact.js";
 import type { BusinessConnection, Message, MessageEntity } from "grammy/types";
 import { config } from "./config.js";
 import { generateReply, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
@@ -128,6 +129,7 @@ export function createBot(token = config.botToken) {
   if (!config.ownerIds.length)
     console.warn("[bot] 没有设置 OWNER_ID，不会自动回复任何消息。给机器人发 /start 可以查到你的 ID。");
   const bot = new Bot(token, process.env.BOT_INFO ? { botInfo: JSON.parse(process.env.BOT_INFO) } : undefined);
+  hideToken(bot);
 
   bot.use(sequentialize(queueKey));
 
