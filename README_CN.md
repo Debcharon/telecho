@@ -191,3 +191,7 @@ src/dev.ts           长轮询入口（本地开发和自建服务器都用）
 scripts/set-webhook.ts
 Dockerfile, docker-compose.yml, deploy/*.service   服务器部署
 ```
+
+## 许可证
+
+[MIT](LICENSE)

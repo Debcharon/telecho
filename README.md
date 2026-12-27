@@ -188,3 +188,7 @@ src/dev.ts           Long polling entry point, for local development and your ow
 scripts/set-webhook.ts
 Dockerfile, docker-compose.yml, deploy/*.service   Server deployment
 ```
+
+## License
+
+[MIT](LICENSE)
