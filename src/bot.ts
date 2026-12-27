@@ -5,7 +5,8 @@ import { config, THINKING_LEVELS } from "./config.js";
 import { generateReply, type ChatTurn, type GenerateResult, type Source } from "./ai/index.js";
 import { store } from "./store/index.js";
 
-const DAY = 24 * 60 * 60;
+const HOUR = 60 * 60;
+const DAY = 24 * HOUR;
 
 interface ConnInfo {
   ownerId: number;
@@ -21,6 +22,7 @@ const keys = {
   history: (connId: string, chatId: number) => `hist:${connId}:${chatId}`,
   pause: (connId: string, chatId: number) => `pause:${connId}:${chatId}`,
   globalOff: (ownerId: number) => `off:${ownerId}`,
+  replyTimes: (connId: string, chatId: number) => `rate:${connId}:${chatId}`,
   ownerReply: (connId: string, chatId: number) => `ownerreply:${connId}:${chatId}`,
   update: (id: number) => `upd:${id}`,
 };
@@ -105,6 +107,17 @@ async function ownerBlocks(connId: string, ownerId: number, msg: Message): Promi
   return repliedAt !== null && repliedAt > msg.message_id;
 }
 
+/** 这个聊天一小时内的回复次数还没到上限时记一次并返回 true */
+async function takeReplySlot(connId: string, chatId: number): Promise<boolean> {
+  if (config.maxRepliesPerHour <= 0) return true;
+  const key = keys.replyTimes(connId, chatId);
+  const now = Date.now();
+  const recent = ((await store.get<number[]>(key)) ?? []).filter((t) => t > now - HOUR * 1000);
+  if (recent.length >= config.maxRepliesPerHour) return false;
+  await store.set(key, [...recent, now], HOUR);
+  return true;
+}
+
 /**
  * 同一聊天里对方的消息按顺序处理；主人的消息单独排队，
  * 这样 AI 还在生成时主人的回复也能立刻生效。
@@ -178,6 +191,9 @@ export function createBot(token = config.botToken) {
       return;
     }
 
+    // 对方是机器人时不回复，避免两个机器人无限对聊
+    if (msg.from?.is_bot) return;
+
     if (!text) return;
     const history = await appendHistory(connId, chatId, { role: "user", text }, msg.message_id);
 
@@ -185,6 +201,11 @@ export function createBot(token = config.botToken) {
     if (isExcluded(msg.chat)) return;
     if (isStale(msg)) return;
     if (await ownerBlocks(connId, conn.ownerId, msg)) return;
+
+    if (!(await takeReplySlot(connId, chatId))) {
+      console.warn(`[bot] 聊天 ${chatId} 一小时内已回复 ${config.maxRepliesPerHour} 次，暂不回复`);
+      return;
+    }
 
     await ctx.replyWithChatAction("typing").catch(() => {});
 

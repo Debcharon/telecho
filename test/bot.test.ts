@@ -69,7 +69,7 @@ function connection(id: string, ownerId: number) {
     rights: { can_reply: true },
   };
 }
-function message(chatId: number, from: number, text: string, opts: { conn?: string; date?: number } = {}) {
+function message(chatId: number, from: number, text: string, opts: { conn?: string; date?: number; bot?: boolean } = {}) {
   return {
     update_id: seq++,
     business_message: {
@@ -77,7 +77,7 @@ function message(chatId: number, from: number, text: string, opts: { conn?: stri
       date: opts.date ?? nowSec(),
       business_connection_id: opts.conn ?? "mine",
       chat: { id: chatId, type: "private", first_name: "c" },
-      from: { id: from, is_bot: false, first_name: "c" },
+      from: { id: from, is_bot: opts.bot ?? false, first_name: "c" },
       text,
     },
   } as any;
@@ -109,6 +109,7 @@ beforeEach(async () => {
   chat++; // 每个测试用新的聊天，互不影响
   config.ownerIds = [String(OWNER)];
   config.ownerTakeoverMinutes = 30;
+  config.maxRepliesPerHour = 30;
   await store.del(`off:${OWNER}`);
 });
 
@@ -205,6 +206,28 @@ test("生成太久、消息已过期时不再发出", async () => {
   };
   await bot.handleUpdate(incoming);
   assert.equal(aiCalls, 1);
+  assert.deepEqual(sent, []);
+});
+
+test("每小时回复次数到上限后不再调用 AI，一小时后恢复；聊天之间互不影响", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  config.maxRepliesPerHour = 2;
+  for (const text of ["1", "2", "3"]) await bot.handleUpdate(message(chat, chat, text));
+  assert.equal(aiCalls, 2);
+  assert.equal((await history()).at(-1), "user:3"); // 仍记入上下文
+
+  const other = chat + 500_000;
+  await bot.handleUpdate(message(other, other, "你好"));
+  assert.equal(aiCalls, 3);
+
+  t.mock.timers.tick(3600_000 + 1);
+  await bot.handleUpdate(message(chat, chat, "4"));
+  assert.equal(aiCalls, 4);
+});
+
+test("对方是机器人时不回复", async () => {
+  await bot.handleUpdate(message(chat, chat, "你好", { bot: true }));
+  assert.equal(aiCalls, 0);
   assert.deepEqual(sent, []);
 });
 
