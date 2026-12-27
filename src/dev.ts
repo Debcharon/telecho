@@ -13,13 +13,13 @@ const bot = createBot();
 // 如果之前设置过 webhook，长轮询会冲突，先删掉
 await bot.api.deleteWebhook();
 
-console.log(`机器人已启动（长轮询），AI = ${modelLabel()}，版本 ${appVersion()}`);
+console.log(`Bot started (long polling), AI = ${modelLabel()}, version ${appVersion()}`);
 // 并发处理：一个聊天在等 AI 时，不影响其他聊天，也不影响你亲自接管
 const runner = run(bot, { runner: { fetch: { allowed_updates: [...ALLOWED_UPDATES] } } });
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.once(sig, async () => {
-    console.log("正在停止…");
+    console.log("Stopping…");
     // 最多等 8 秒让正在生成的回复发完（docker stop 默认 10 秒后强制结束）
     setTimeout(() => process.exit(0), 8000);
     await runner.stop();

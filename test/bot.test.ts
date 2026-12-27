@@ -9,6 +9,7 @@ const STRANGER = 666;
 
 let onGenerate: (userText: string) => Promise<void> | void = () => {};
 let aiCalls = 0;
+let lastPrompt: { system: string; user: string };
 let aiStatus = 200;
 let aiChoice: unknown;
 const ai = http.createServer((req, res) => {
@@ -16,7 +17,9 @@ const ai = http.createServer((req, res) => {
   req.on("data", (d) => (body += d));
   req.on("end", async () => {
     aiCalls++;
-    await onGenerate(JSON.parse(body).messages.at(-1).content);
+    const { messages } = JSON.parse(body);
+    lastPrompt = { system: messages[0].content, user: messages.at(-1).content };
+    await onGenerate(lastPrompt.user);
     res.writeHead(aiStatus, { "content-type": "application/json" });
     res.end(JSON.stringify(aiStatus === 200 ? { choices: [aiChoice] } : { error: { message: "secret detail" } }));
   });
@@ -46,6 +49,7 @@ const { createBot } = await import("../src/bot.js");
 const { config } = await import("../src/config.js");
 const { store } = await import("../src/store/index.js");
 const { appVersion } = await import("../src/version.js");
+const { messagesFor } = await import("../src/i18n/index.js");
 
 let sent: { chat: number; text: string }[] = [];
 const newBot = () => {
@@ -66,17 +70,22 @@ let seq = 1;
 let chat = 1000;
 const nowSec = () => Math.floor(Date.now() / 1000);
 
-function connection(id: string, ownerId: number) {
+function connection(id: string, ownerId: number, lang?: string) {
   return {
     id,
-    user: { id: ownerId, is_bot: false, first_name: "o" },
+    user: { id: ownerId, is_bot: false, first_name: "o", language_code: lang },
     user_chat_id: ownerId,
     date: 1,
     is_enabled: true,
     rights: { can_reply: true },
   };
 }
-function message(chatId: number, from: number, text: string, opts: { conn?: string; date?: number; bot?: boolean } = {}) {
+function message(
+  chatId: number,
+  from: number,
+  text: string,
+  opts: { conn?: string; date?: number; bot?: boolean; lang?: string } = {},
+) {
   return {
     update_id: seq++,
     business_message: {
@@ -84,19 +93,19 @@ function message(chatId: number, from: number, text: string, opts: { conn?: stri
       date: opts.date ?? nowSec(),
       business_connection_id: opts.conn ?? "mine",
       chat: { id: chatId, type: "private", first_name: "c" },
-      from: { id: from, is_bot: opts.bot ?? false, first_name: "c" },
+      from: { id: from, is_bot: opts.bot ?? false, first_name: "c", language_code: opts.lang },
       text,
     },
   } as any;
 }
-function command(from: number, text: string) {
+function command(from: number, text: string, lang?: string) {
   return {
     update_id: seq++,
     message: {
       message_id: seq++,
       date: nowSec(),
       chat: { id: from, type: "private", first_name: "x" },
-      from: { id: from, is_bot: false, first_name: "x" },
+      from: { id: from, is_bot: false, first_name: "x", language_code: lang },
       text,
       entities: [{ type: "bot_command", offset: 0, length: text.length }],
     },
@@ -120,6 +129,7 @@ beforeEach(async () => {
   config.ownerTakeoverMinutes = 30;
   config.maxRepliesPerHour = 30;
   await store.del(`off:${OWNER}`);
+  await store.del(`lang:${OWNER}`);
 });
 
 test("主人的私聊会自动回复", async () => {
@@ -141,7 +151,7 @@ test("没有设置 OWNER_ID 时不回复，但 /start 会告诉对方 ID", async
   await bot.handleUpdate(message(chat, chat, "你好"));
   assert.equal(sent.length, 0);
   await bot.handleUpdate(command(OWNER, "/start"));
-  assert.match(sent.map((s) => s.text).join(), new RegExp(`ID：${OWNER}\\b`));
+  assert.match(sent.map((s) => s.text).join(), new RegExp(`ID: ${OWNER}\\b`));
 });
 
 test("OWNER_ID 填用户名时启动报错", () => {
@@ -162,15 +172,15 @@ test("/status 显示模型和版本，只对主人可见", async () => {
   await bot.handleUpdate(command(STRANGER, "/status"));
   assert.equal(sent.length, 0);
   await bot.handleUpdate(command(OWNER, "/status"));
-  assert.ok(sent[0].text.includes(`AI：openai（${config.openai.model}）`));
-  assert.match(sent[0].text, /版本：\d+\.\d+\.\d+/);
+  assert.ok(sent[0].text.includes(`AI: openai (${config.openai.model})`));
+  assert.match(sent[0].text, /Version: \d+\.\d+\.\d+/);
 });
 
 test("latest 镜像的版本带上短提交号", () => {
   const version = appVersion("dev");
   assert.match(version, /^\d+\.\d+\.\d+$/);
   assert.equal(appVersion(version), version);
-  assert.equal(appVersion("main-62b3287aaaabbbbccccddddeeeeffff000011112"), `${version}（main-62b3287）`);
+  assert.equal(appVersion("main-62b3287aaaabbbbccccddddeeeeffff000011112"), `${version} (main-62b3287)`);
 });
 
 test("陌生人不能用 /off 关闭机器人", async () => {
@@ -271,12 +281,12 @@ test("AI 出错时只私聊提醒主人，同样的错误不重复提醒，也�
   await bot.handleUpdate(message(chat, chat, "你好"));
   await bot.handleUpdate(message(chat, chat, "在吗"));
   assert.deepEqual(sent.map((s) => s.chat), [OWNER]);
-  assert.match(sent[0].text, /API key 无效/);
+  assert.match(sent[0].text, /API key is invalid/);
   assert.doesNotMatch(sent[0].text, /secret detail/);
 
   aiStatus = 404;
   await bot.handleUpdate(message(chat, chat, "在吗"));
-  assert.match(sent[1].text, /找不到模型/);
+  assert.match(sent[1].text, /model or API address not found/);
 });
 
 test("输出上限被思考用完、回复为空时提醒主人", async () => {
@@ -284,6 +294,60 @@ test("输出上限被思考用完、回复为空时提醒主人", async () => {
   await bot.handleUpdate(message(chat, chat, "你好"));
   assert.deepEqual(sent.map((s) => s.chat), [OWNER]);
   assert.match(sent[0].text, /MAX_REPLY_TOKENS/);
+});
+
+test("回复和提醒跟随主人的 Telegram 语言，没拿到语言时用上次的", async () => {
+  await bot.handleUpdate(command(OWNER, "/off"));
+  await bot.handleUpdate(command(OWNER, "/off", "zh-hans"));
+  await bot.handleUpdate(command(OWNER, "/on"));
+  await bot.handleUpdate(command(OWNER, "/on", "ru"));
+  assert.deepEqual(sent.map((s) => s.text), [
+    messagesFor("en").off,
+    messagesFor("zh-cn").off,
+    messagesFor("zh-cn").on,
+    messagesFor("ru").on,
+  ]);
+});
+
+test("连接机器人或在聊天里发消息也能识别主人的语言，提醒用这个语言", async () => {
+  aiStatus = 403; // 和其他测试用的状态码不同，避开一小时内的去重
+  await bot.handleUpdate({ update_id: seq++, business_connection: connection("mine", OWNER, "zh-hant") } as any);
+  await bot.handleUpdate(message(chat, chat, "你好"));
+  assert.deepEqual(sent.map((s) => s.text), [
+    messagesFor("zh-tw").connected("openai"),
+    messagesFor("zh-tw").replyFailed(messagesFor("zh-tw").errors.unauthorized(403)),
+  ]);
+
+  // 换了语言，同样的问题一小时内也不重复提醒
+  await bot.handleUpdate(message(chat + 500_000, OWNER, "我来说", { lang: "ru" }));
+  assert.equal(await store.get(`lang:${OWNER}`), "ru");
+  await bot.handleUpdate(message(chat, chat, "在吗"));
+  assert.equal(sent.length, 2);
+});
+
+test("对方的语言不影响给主人的提醒", async () => {
+  await bot.handleUpdate(command(OWNER, "/on", "zh-hans"));
+  await bot.handleUpdate(message(chat, chat, "Привет", { lang: "ru" }));
+  assert.equal(await store.get(`lang:${OWNER}`), "zh-cn");
+  await bot.handleUpdate(command(STRANGER, "/status", "ru"));
+  assert.equal(await store.get(`lang:${STRANGER}`), null); // 不记录陌生人
+});
+
+test("非文字消息用英文占位，并告诉 AI 看不出语言时该用什么语言", async () => {
+  const photo = (lang?: string) => {
+    const m = message(chat, chat, "", { lang });
+    delete m.business_message.text;
+    m.business_message.photo = [];
+    return m;
+  };
+  await bot.handleUpdate(photo());
+  assert.equal(lastPrompt.user, "[Photo]");
+  assert.doesNotMatch(lastPrompt.system, /reply in:/); // 双方的语言都不知道
+  await bot.handleUpdate(command(OWNER, "/on", "zh-hans"));
+  await bot.handleUpdate(photo());
+  assert.match(lastPrompt.system, /reply in: zh-cn$/); // 用主人的语言
+  await bot.handleUpdate(photo("de"));
+  assert.match(lastPrompt.system, /reply in: de$/); // 知道对方的语言时优先
 });
 
 test("对方是机器人时不回复", async () => {

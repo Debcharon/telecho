@@ -9,6 +9,7 @@
 - 只为 `OWNER_ID` 指定的账号工作，别人连接你的机器人不会生效。
 - 和机器人私聊发 `/off`、`/on` 一键开关，`/status` 查看状态、当前模型和版本。
 - 每个聊天限制每小时回复次数；AI 出错时私聊提醒你。
+- 机器人发给你的文字支持简体中文、繁体中文、英语和俄语，跟随你的 Telegram 语言，其他语言显示英文。
 - 存储可切换：**SQLite（默认）**、MySQL/MariaDB、PostgreSQL、Upstash Redis。
 - 部署方式：自己的服务器（Docker 或 systemd，长轮询，不需要域名和 HTTPS），或者 Vercel webhook。
 
@@ -62,7 +63,7 @@ GRANT ALL ON tgbot.* TO 'tgbot'@'%';
 cp .env.example .env      # 填 BOT_TOKEN、OWNER_ID、GEMINI_API_KEY，选 STORE
 docker compose pull
 docker compose up -d
-docker compose logs -f    # 看到「机器人已启动」就行
+docker compose logs -f    # 看到 `Bot started` 就行
 ```
 SQLite 数据保存在宿主机的 `./data` 目录。数据库装在宿主机上时，`DATABASE_URL` 的主机名写 `host.docker.internal`
 （MySQL 需要允许来自 Docker 网段的连接，即 `bind-address` 不能只绑 127.0.0.1）。
@@ -116,7 +117,7 @@ journalctl -u telecho -f
 
 ### 思考强度和回复上限
 
-现在的模型大多会先思考再回答，思考用掉的 token 也算在 `MAX_REPLY_TOKENS`（默认 2048）里，太小会导致回复被截断甚至为空，日志里有 `达到输出上限`。
+现在的模型大多会先思考再回答，思考用掉的 token 也算在 `MAX_REPLY_TOKENS`（默认 2048）里，太小会导致回复被截断甚至为空，日志里有 `hit the output limit`。
 
 `THINKING_LEVEL` 可设为 `low`、`medium`、`high`，留空则用模型自己的默认值。模型不支持时会报错，留空即可。日常聊天用 `low` 通常就够。
 
@@ -140,7 +141,7 @@ journalctl -u telecho -f
 | `claude` | $10 / 1000 次 | |
 
 - 任何能给你发私聊的人都可能触发搜索，建议在 AI 平台设置消费上限。
-- 搜索失败时会退回普通回复，日志里有 `联网搜索失败`。
+- 搜索失败时会退回普通回复，日志里有 `web search failed`。
 - 开启后单条回复的输出上限至少是 2048 token（搜索过程也占用），`MAX_REPLY_TOKENS` 更大时以它为准。
 - Google 条款要求原样展示它的搜索建议组件，Telegram 里做不到，这里用 Google 搜索链接代替。用 Gemini 搜索前请自行确认能否接受。
 
@@ -148,7 +149,7 @@ journalctl -u telecho -f
 
 - Telegram 只允许机器人在**对方 24 小时内发过消息**的私聊里回复，所以只会被动回复，不会主动发消息。
 - 只处理私聊；群聊不在 Telegram Business 的范围内。
-- 图片、语音等非文字消息目前只会以 `[图片]`、`[语音消息]` 的描述传给 AI，不会识别内容。
+- 图片、语音等非文字消息目前只会以 `[Photo]`、`[Voice message]` 的描述传给 AI，不会识别内容。
 - AI 出错时不会给对方发任何消息，只会私聊提醒你，同样的问题一小时内只提醒一次。
 - 一次回复最多等 AI `AI_TIMEOUT_SECONDS` 秒（默认 45），超时就不回。本地模型较慢时可以调大。
 - 每个聊天一小时内最多自动回复 `MAX_REPLIES_PER_HOUR` 次（默认 30），到上限会提醒你；对方是机器人时不回复。
@@ -163,6 +164,7 @@ src/bot.ts           核心逻辑：连接、收消息、过滤、调用 AI、�
 src/ai/              Gemini / OpenAI 兼容 / Claude 三个实现
 src/store/           SQLite / MySQL / PostgreSQL / Upstash / 内存
 src/config.ts        环境变量
+src/i18n/            给主人看的文字：英语、简体中文、繁体中文、俄语
 src/dev.ts           长轮询入口（本地开发和自建服务器都用）
 scripts/set-webhook.ts
 Dockerfile, docker-compose.yml, deploy/*.service   服务器部署

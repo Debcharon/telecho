@@ -35,11 +35,11 @@ async function create(): Promise<Store> {
   const dbUrl = (process.env.DATABASE_URL ?? "").replace(/^mariadb:/, "mysql:");
   switch (kind) {
     case "memory":
-      console.warn("[store] 使用内存存储（重启后聊天记录会丢失）");
+      console.warn("[store] using memory (chat history is lost on restart)");
       return new MemoryStore();
     case "upstash": {
       const e = upstashEnv();
-      if (!e) throw new Error("STORE=upstash 需要 UPSTASH_REDIS_REST_URL 和 UPSTASH_REDIS_REST_TOKEN");
+      if (!e) throw new Error("STORE=upstash needs UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN");
       const { UpstashStore } = await import("./upstash.js");
       console.log("[store] Upstash Redis");
       return new UpstashStore(e.url, e.token);
@@ -51,20 +51,20 @@ async function create(): Promise<Store> {
       return new SqlStore(await sqliteDriver(file));
     }
     case "mysql": {
-      if (!dbUrl) throw new Error("STORE=mysql 需要 DATABASE_URL");
+      if (!dbUrl) throw new Error("STORE=mysql needs DATABASE_URL");
       const { SqlStore, mysqlDriver } = await import("./sql.js");
       console.log("[store] MySQL");
       return new SqlStore(await mysqlDriver(dbUrl));
     }
     case "postgres":
     case "postgresql": {
-      if (!dbUrl) throw new Error("STORE=postgres 需要 DATABASE_URL");
+      if (!dbUrl) throw new Error("STORE=postgres needs DATABASE_URL");
       const { SqlStore, postgresDriver } = await import("./sql.js");
       console.log("[store] PostgreSQL");
       return new SqlStore(await postgresDriver(dbUrl));
     }
     default:
-      throw new Error(`未知的 STORE: ${kind}（可选 sqlite / mysql / postgres / upstash / memory）`);
+      throw new Error(`Unknown STORE: ${kind} (use sqlite / mysql / postgres / upstash / memory)`);
   }
 }
 

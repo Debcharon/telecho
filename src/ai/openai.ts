@@ -26,7 +26,7 @@ export class OpenAIProvider implements AIProvider {
   private client: OpenAI;
 
   constructor(apiKey: string, private model: string, private baseURL?: string) {
-    if (!apiKey) throw new Error("缺少 OPENAI_API_KEY");
+    if (!apiKey) throw new Error("OPENAI_API_KEY is missing");
     this.client = new OpenAI({ apiKey, baseURL });
   }
 

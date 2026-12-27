@@ -40,6 +40,7 @@ const { ClaudeProvider } = await import("../src/ai/claude.js");
 const { OpenAIProvider } = await import("../src/ai/openai.js");
 const { config } = await import("../src/config.js");
 const { createBot } = await import("../src/bot.js");
+const { messagesFor } = await import("../src/i18n/index.js");
 
 const input = { system: "S", history: [{ role: "user" as const, text: "你好" }], maxTokens: 500 };
 
@@ -98,7 +99,7 @@ test("回复因上限为空时写日志说明原因", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   respond = () => ({ candidates: [{ finishReason: "MAX_TOKENS", content: { role: "model", parts: [] } }] });
   assert.deepEqual(await generateReply(input), { text: "", sources: [], truncated: true });
-  assert.match(String(warn.mock.calls[0].arguments[0]), /为空.*MAX_REPLY_TOKENS/);
+  assert.match(String(warn.mock.calls[0].arguments[0]), /empty.*MAX_REPLY_TOKENS/);
 });
 
 test("只有 DeepSeek 官方接口用 max_tokens", async (t) => {
@@ -137,7 +138,7 @@ test("搜索和普通回复都超时，提醒里写的是设定的总时长", as
   config.webSearch = true;
   respond = () => undefined;
   const err = await generateReply(input).catch((e) => e);
-  assert.equal(describeError(err), "AI 超过 0.3 秒没有完成");
+  assert.equal(describeError(err, messagesFor("zh-cn")), "AI 超过 0.3 秒没有完成");
 });
 
 test("搜索超时后仍有时间退回普通回复", async () => {

@@ -14,7 +14,7 @@ export class ClaudeProvider implements AIProvider {
   private client: Anthropic;
 
   constructor(apiKey: string, private model: string) {
-    if (!apiKey) throw new Error("缺少 ANTHROPIC_API_KEY");
+    if (!apiKey) throw new Error("ANTHROPIC_API_KEY is missing");
     this.client = new Anthropic({ apiKey });
   }
 

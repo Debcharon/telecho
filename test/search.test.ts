@@ -67,7 +67,7 @@ test("Gemini：带上搜索工具，返回来源和搜索建议", async () => {
     text: "晴天",
     sources: [
       { title: "weather.com", url: "https://redirect.example/1" },
-      { title: "Google：上海 天气", url: `https://www.google.com/search?q=${encodeURIComponent("上海 天气")}` },
+      { title: "Google: 上海 天气", url: `https://www.google.com/search?q=${encodeURIComponent("上海 天气")}` },
     ],
   });
   assert.deepEqual(requests[0].body.tools, [{ googleSearch: {} }]);
@@ -201,7 +201,7 @@ test("来源以可点击链接附在末尾，位置正确", () => {
   ];
   const [{ text, entities }, ...rest] = toMessages("晴天😀", sources);
   assert.equal(rest.length, 0);
-  assert.equal(text, "晴天😀\n\n来源：a.com、b.com");
+  assert.equal(text, "晴天😀\n\n🔗 a.com · b.com");
   assert.deepEqual(entities.map((e) => text.slice(e.offset, e.offset + e.length)), ["a.com", "b.com"]);
   assert.deepEqual(toMessages("嗯", []), [{ text: "嗯", entities: [] }]);
 });
@@ -209,7 +209,7 @@ test("来源以可点击链接附在末尾，位置正确", () => {
 test("超过 4096 字符时分多条发送，不丢内容和来源", () => {
   const source = { title: "example.com", url: "https://example.com" };
   const near = toMessages("字".repeat(4090), [source]);
-  assert.deepEqual(near.map((m) => m.text.length), [4090, "来源：example.com".length]);
+  assert.deepEqual(near.map((m) => m.text.length), [4090, "🔗 example.com".length]);
   assert.equal(near[1].text.slice(near[1].entities[0].offset), "example.com");
 
   const long = "a" + "😀".repeat(4000);
