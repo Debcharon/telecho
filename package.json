@@ -27,7 +27,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
-    "@vercel/node": "^39.0.1",
+    "@vercel/node": "^44.0.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2"
   },
